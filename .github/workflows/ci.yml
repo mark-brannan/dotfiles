@@ -124,7 +124,7 @@ jobs:
   prose-budget:
     permissions:
       contents: read
-    uses: mark-brannan/.github/.github/workflows/prose-budget.yml@main
+    uses: mark-brannan/.github/.github/workflows/prose-budget.yml@claude/b2-c8
 
   # Refuses to call an empty PR green: a branch whose tree equals its base
   # at the merge base (a stray Stop-commit reverted it, which is how PR #198
