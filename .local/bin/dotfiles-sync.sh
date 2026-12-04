@@ -7,15 +7,9 @@
 # that ends with unmerged paths gets upstream's copy of those files checked
 # out (valid) and the local edits stay in the stash, named in the status.
 # A failed outcome starts with "skipped", which the brief keys on.
-#
-# After a pull that moves ~/.claude on main, ~/.claude/bin/self-check runs
-# (--offline, no session). Exit 1-3 twice running, its own failure codes,
-# puts the clone back with `git reset --keep` (never --hard: local edits stay)
-# and writes $STATE/claude-hold, "<bad sha> <prior sha>". While the hold's
-# bad sha is still origin/main, ~/.claude is not pulled; once origin/main
-# moves, the hold goes and the next commit gets the same check. Any other
-# exit (no python3, a timeout) is named and changes nothing. rm the hold to
-# retry now.
+# A pull that moves ~/.claude on main runs its bin/self-check --offline; exit
+# 1-3 twice resets it --keep to the prior commit and holds it there (rm
+# $STATE/claude-hold to retry) until origin/main moves past the bad one.
 #
 #   dotfiles-sync.sh            run once (what cron calls)
 #   dotfiles-sync.sh --install  install the cron jobs (cron-jobs install)
@@ -48,41 +42,23 @@ pull() {
   fi
 }
 
+cg() { git -C "$HOME/.claude" "$@" 2>/dev/null; }
 HOLD="$STATE/claude-hold"
-cg() { git -C "$HOME/.claude" "$@"; }
-short() { cg rev-parse --short "$1" 2>/dev/null || echo "$1"; }
-
-# held: the status phrase while the hold stands
-held() {
-  read -r bad pre < "$HOLD"
-  if [ "$(cg rev-parse HEAD 2>/dev/null)" = "$bad" ]; then
-    echo "claude: skipped: self-check failed at $(short "$bad"), still checked out: git reset --keep $(short "$pre") refused (local edits in files it changes); run ~/.claude/bin/self-check, then that reset by hand"
-  else
-    echo "claude: skipped: self-check failed at $(short "$bad"); held at $(short HEAD) until origin/main moves past it (run ~/.claude/bin/self-check to see why; rm $HOLD to retry now)"
-  fi
+check() { env -u CLAUDE_CODE_SESSION_ID "$HOME/.claude/bin/self-check" --offline >/dev/null 2>&1; }
+held() { # the status phrase while the hold stands
+  read -r bad pre < "$HOLD"; b=$(cg rev-parse --short "$bad"); p=$(cg rev-parse --short "$pre")
+  if [ "$(cg rev-parse HEAD)" = "$bad" ]; then echo "claude: skipped: self-check failed at $b, still checked out: git reset --keep $p refused (local edits in files it changes); run ~/.claude/bin/self-check, then that reset by hand"
+  else echo "claude: skipped: self-check failed at $b; held at $(cg rev-parse --short HEAD) until origin/main moves past it (run ~/.claude/bin/self-check to see why; rm $HOLD to retry now)"; fi
 }
-
-# selfcheck: its exit as cron sees it, with no session and no fetch
-selfcheck() {
-  t=; command -v timeout >/dev/null 2>&1 && t="timeout 60"
-  # shellcheck disable=SC2086  # $t is empty or two words
-  env -u CLAUDE_CODE_SESSION_ID $t "$HOME/.claude/bin/self-check" --offline >/dev/null 2>&1
-}
-
 sync_claude() {
   if [ -s "$HOLD" ]; then
-    read -r bad _ < "$HOLD"
-    cg fetch -q >/dev/null 2>&1
-    if [ "$(cg rev-parse -q --verify '@{u}' 2>/dev/null)" = "$bad" ]; then held; return; fi
+    read -r bad _ < "$HOLD"; cg fetch -q >/dev/null
+    if [ "$(cg rev-parse -q --verify '@{u}')" = "$bad" ]; then held; return; fi
     rm -f "$HOLD"
   fi
-  pre=$(cg rev-parse HEAD 2>/dev/null)
-  out=$(pull claude cg)
-  post=$(cg rev-parse HEAD 2>/dev/null)
+  pre=$(cg rev-parse HEAD); out=$(pull claude cg); post=$(cg rev-parse HEAD)
   if [ "$pre" = "$post" ] || [ "$(cg symbolic-ref -q --short HEAD)" != main ]; then echo "$out"; return; fi
-  [ -x "$HOME/.claude/bin/self-check" ] || { echo "$out, not checked (no bin/self-check)"; return; }
-  selfcheck; rc=$?
-  case $rc in 1|2|3) selfcheck; rc=$? ;; esac  # a second run, so one flake rolls nothing back
+  check || check; rc=$?  # a second run, so one flake rolls nothing back
   case $rc in
   0) echo "$out, self-check ok" ;;
   1|2|3) echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null 2>&1; held ;;
