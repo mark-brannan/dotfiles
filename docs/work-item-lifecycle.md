@@ -32,4 +32,4 @@ more.
 | A ruling, made in agora | claim → `done evidence=<roll or decisions line>` | agora, in the ruling's turn |
 | Click work the user confirms | claim → `done evidence=<their words>` | card-helper, in the confirming turn |
 | Stale, moot or ruled elsewhere | claim → `done evidence=<why moot>` | sweep, on the user's tick; reconcile |
-| grind retires a card | claim → `done evidence=<PR>` | grind |
+| A runner retires a card | claim → `done evidence=<PR>` | the runner |
