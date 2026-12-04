@@ -27,3 +27,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261118t223335z
 - Opt-in honoured only when the repo's origin host/owner/name is in tracked ~/.config/githooks/trusted-repos (exact, case-insensitive, no wildcards) Undo: swap the trusted-repos check in dispatch for a per-clone git config key ([#597](https://github.com/mark-brannan/dotfiles/pull/597))
+
+### 20261204t115341z
+- dotfiles-sync rollback trigger narrowed: self-check --offline with no session id, two failing runs, exits 1-3 only, clone on main only; other exits named, not rolled back Undo: widen the case / drop flags and retry in dotfiles-sync.sh ([#599](https://github.com/mark-brannan/dotfiles/pull/599))
