@@ -2,7 +2,8 @@
 # Tests for dotfiles-sync.sh: each repo pulled ff-only with autostash; a
 # clean carry-over of a dirty file; a conflicted re-apply made valid again
 # with the edits kept in the stash; a diverged clone left alone; a plugin
-# update that fails, named; the crontab left to cron-jobs install. Run: sh .local/bin/dotfiles-sync.test.sh
+# update that fails, named; the crontab left to cron-jobs install; self-check
+# after a ~/.claude move, with rollback and hold. Run: sh .local/bin/dotfiles-sync.test.sh
 # Fake homes and local bare repos, ~2 s wall, one core, no network.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"; SYNC="$HERE/dotfiles-sync.sh"
@@ -77,5 +78,69 @@ touch "$H/cron-jobs-broken"
 out=$(sync); has 'cron-jobs: install failed, run ~/.local/bin/cron-jobs install by hand' "$out" "T7 failure named"
 rm "$H/cron-jobs-broken"; HOME="$H" sh "$SYNC" --install >/dev/null 2>&1; rc=$?
 eq "$(tail -n1 "$H/cron-jobs.log")" "install" "T7 --install delegates"; eq "$rc" 0 "T7 --install exits 0"
+
+# T8-T14: self-check after a pull that moves ~/.claude. The stand-in ships in
+# the clone, like the real one, and fails when its own commit carries BROKEN.
+U="$W/claude-up"; HOLD="$H/.local/state/dotfiles-sync/claude-hold"; SC="$H/self-check.log"
+mkdir -p "$U/bin"
+printf '%s\n' '#!/bin/sh' 'echo "$* sid=${CLAUDE_CODE_SESSION_ID-unset}" >> "$HOME/self-check.log"' \
+  '[ -e "$HOME/sc-flaky" ] && { rm "$HOME/sc-flaky"; exit 1; }' \
+  '[ -e "$HOME/sc-exit" ] && exit "$(cat "$HOME/sc-exit")"' \
+  '[ -e "$(dirname "$0")/../BROKEN" ] && exit 1; exit 0' > "$U/bin/self-check"
+chmod +x "$U/bin/self-check"
+commit() { $G -C "$U" add -A; $G -C "$U" commit -qm "$1"; $G -C "$U" push -q origin main; }
+upsha() { $G -C "$U" rev-parse HEAD; }
+runs() { [ -f "$SC" ] && wc -l < "$SC" | tr -d ' ' || echo 0; }
+export CLAUDE_CODE_SESSION_ID=from-a-session
+
+# T8: a good move: checked once, offline, outside any session; stays
+commit 'add self-check'
+out=$(sync); has "claude: current at $($G -C "$U" rev-parse --short HEAD), self-check ok" "$out" "T8 checked and named"
+eq "$(git -C "$C" rev-parse HEAD)" "$(upsha)" "T8 clone at upstream"
+eq "$(cat "$SC")" "--offline sid=unset" "T8 one run, --offline, no session"
+
+# T9: no move: no check
+out=$(sync); eq "$(runs)" 1 "T9 no move, no run"; has 'claude: current at' "$out" "T9 named"
+
+# T10: a bad move: checked twice, put back with --keep, held; an unrelated edit survives
+good=$(upsha); echo x > "$U/BROKEN"; commit 'break it'; bad=$(upsha)
+cur | sed 's/"a": [0-9]*,/"a": 13,/' > "$C/settings.json"
+out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$good" "T10 clone put back"
+eq "$(runs)" 3 "T10 checked twice before rolling back"
+eq "$(cat "$HOLD")" "$bad $good" "T10 hold names bad and prior"
+has "claude: skipped: self-check failed at $(git -C "$C" rev-parse --short "$bad"); held at $(git -C "$C" rev-parse --short "$good") until origin/main moves past it" "$out" "T10 named"
+[ -e "$C/BROKEN" ] && bad "T10 bad commit's file still in the tree" || ok
+has '"a": 13' "$(cat "$C/settings.json")" "T10 local edit kept"
+
+# T11: still held while origin/main is the bad commit: no pull, no check
+out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$good" "T11 still held"; eq "$(runs)" 3 "T11 no check"
+has 'claude: skipped: self-check failed at' "$out" "T11 named"
+
+# T12: origin/main moves past: hold released, the fix pulled and checked
+rm "$U/BROKEN"; commit 'fix it'
+out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$(upsha)" "T12 clone at the fix"
+[ -e "$HOLD" ] && bad "T12 hold still there" || ok
+has "claude: current at $($G -C "$U" rev-parse --short HEAD), self-check ok" "$out" "T12 named"
+git -C "$C" checkout -q -- settings.json
+
+# T13: one flaky failure, then a pass: nothing rolled back
+touch "$H/sc-flaky"; up claude "$(cur | sed 's/"b": 2/"b": 20/')"
+out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$(upsha)" "T13 flake rolls nothing back"
+[ -e "$HOLD" ] && bad "T13 no hold for a flake" || ok
+
+# T14: self-check could not run (not its own failure code): named, not rolled back
+echo 127 > "$H/sc-exit"; up claude "$(cur | sed 's/"b": 20/"b": 2/')"
+out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$(upsha)" "T14 not rolled back"
+has 'self-check could not run (exit 127), not rolled back' "$out" "T14 named"
+rm "$H/sc-exit"
+
+# T15: a bad commit touching a locally edited file: --keep refuses, the clone
+# stays on it, held, and the status says to reset by hand
+good=$(upsha); cur | sed 's/"a": [0-9]*,/"a": 14,/' > "$C/settings.json"
+echo x > "$U/BROKEN"; cur | sed 's/"e": 5/"e": 51/' > "$U/settings.json"; commit 'break it again'; bad=$(upsha)
+out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$bad" "T15 left on the bad commit"
+has "still checked out: git reset --keep $(git -C "$C" rev-parse --short "$good") refused" "$out" "T15 named"
+has '"a": 14' "$(cat "$C/settings.json")" "T15 local edit kept"
+unset CLAUDE_CODE_SESSION_ID
 
 echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]
