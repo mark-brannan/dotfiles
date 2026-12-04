@@ -7,6 +7,9 @@
 # that ends with unmerged paths gets upstream's copy of those files checked
 # out (valid) and the local edits stay in the stash, named in the status.
 # A failed outcome starts with "skipped", which the brief keys on.
+# A pull that moves ~/.claude on main runs its bin/self-check --offline; exit
+# 1-3 twice resets it --keep to the prior commit and holds it there (rm
+# $STATE/claude-hold to retry) until origin/main moves past the bad one.
 #
 #   dotfiles-sync.sh            run once (what cron calls)
 #   dotfiles-sync.sh --install  install the cron jobs (cron-jobs install)
@@ -39,10 +42,34 @@ pull() {
   fi
 }
 
+cg() { git -C "$HOME/.claude" "$@" 2>/dev/null; }
+HOLD="$STATE/claude-hold"
+check() { env -u CLAUDE_CODE_SESSION_ID "$HOME/.claude/bin/self-check" --offline >/dev/null 2>&1; }
+held() { # the status phrase while the hold stands
+  read -r bad pre < "$HOLD"; b=$(cg rev-parse --short "$bad"); p=$(cg rev-parse --short "$pre")
+  if [ "$(cg rev-parse HEAD)" = "$bad" ]; then echo "claude: skipped: self-check failed at $b, still checked out: git reset --keep $p refused (local edits in files it changes); run ~/.claude/bin/self-check, then that reset by hand"
+  else echo "claude: skipped: self-check failed at $b; held at $(cg rev-parse --short HEAD) until origin/main moves past it (run ~/.claude/bin/self-check to see why; rm $HOLD to retry now)"; fi
+}
+sync_claude() {
+  if [ -s "$HOLD" ]; then
+    read -r bad _ < "$HOLD"; cg fetch -q >/dev/null
+    if [ "$(cg rev-parse -q --verify '@{u}')" = "$bad" ]; then held; return; fi
+    rm -f "$HOLD"
+  fi
+  pre=$(cg rev-parse HEAD); out=$(pull claude cg); post=$(cg rev-parse HEAD)
+  if [ "$pre" = "$post" ] || [ "$(cg symbolic-ref -q --short HEAD)" != main ]; then echo "$out"; return; fi
+  check || check; rc=$?  # a second run, so one flake rolls nothing back
+  case $rc in
+  0) echo "$out, self-check ok" ;;
+  1|2|3) echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null; s=; case $out in *"git stash") s="; ${out#claude: }" ;; esac; echo "$(held)$s" ;;
+  *) echo "$out, self-check could not run (exit $rc), not rolled back" ;;
+  esac
+}
+
 msg=$(pull dotfiles yadm); yadm alt >/dev/null 2>&1
 # The pull may have changed ~/.config/jobs; re-install the crontab block.
 "$HOME/.local/bin/cron-jobs" install --quiet >/dev/null 2>&1 || msg="$msg; cron-jobs: install failed, run ~/.local/bin/cron-jobs install by hand"
-[ -d "$HOME/.claude/.git" ] && msg="$msg; $(pull claude git -C "$HOME/.claude")"
+[ -d "$HOME/.claude/.git" ] && msg="$msg; $(sync_claude)"
 for p in ${SYNC_PLUGINS-languette@languette}; do
   if claude plugin marketplace update "${p#*@}" >/dev/null 2>&1 && claude plugin update "$p" </dev/null >/dev/null 2>&1
   then msg="$msg; ${p%@*}: current"; else msg="$msg; ${p%@*}: update failed, run claude plugin update $p by hand"; fi
