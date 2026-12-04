@@ -61,7 +61,7 @@ sync_claude() {
   check || check; rc=$?  # a second run, so one flake rolls nothing back
   case $rc in
   0) echo "$out, self-check ok" ;;
-  1|2|3) echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null 2>&1; held ;;
+  1|2|3) echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null; s=; case $out in *"git stash") s="; ${out#claude: }" ;; esac; echo "$(held)$s" ;;
   *) echo "$out, self-check could not run (exit $rc), not rolled back" ;;
   esac
 }

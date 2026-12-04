@@ -79,7 +79,7 @@ out=$(sync); has 'cron-jobs: install failed, run ~/.local/bin/cron-jobs install 
 rm "$H/cron-jobs-broken"; HOME="$H" sh "$SYNC" --install >/dev/null 2>&1; rc=$?
 eq "$(tail -n1 "$H/cron-jobs.log")" "install" "T7 --install delegates"; eq "$rc" 0 "T7 --install exits 0"
 
-# T8-T14: self-check after a pull that moves ~/.claude. The stand-in ships in
+# T8-T16: self-check after a pull that moves ~/.claude. The stand-in ships in
 # the clone, like the real one, and fails when its own commit carries BROKEN.
 U="$W/claude-up"; HOLD="$H/.local/state/dotfiles-sync/claude-hold"; SC="$H/self-check.log"
 mkdir -p "$U/bin"
@@ -141,6 +141,13 @@ echo x > "$U/BROKEN"; cur | sed 's/"e": 5/"e": 51/' > "$U/settings.json"; commit
 out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$bad" "T15 left on the bad commit"
 has "still checked out: git reset --keep $(git -C "$C" rev-parse --short "$good") refused" "$out" "T15 named"
 has '"a": 14' "$(cat "$C/settings.json")" "T15 local edit kept"
+
+# T16: an autostash conflict on a failing commit: put back, the stash still named
+git -C "$C" checkout -q -- settings.json; rm "$U/BROKEN"; commit 'fix again'; sync >/dev/null
+good=$(upsha); cur | sed 's/"a": [0-9]*,/"a": 15,/' > "$C/settings.json"
+echo x > "$U/BROKEN"; cur | sed 's/"a": [0-9]*,/"a": 16,/' > "$U/settings.json"; commit 'break it a third time'
+out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$good" "T16 put back"
+has 'held at .*; skipped your edits to settings.json: they conflicted with upstream and are in git stash' "$out" "T16 hold and stash both named"
 unset CLAUDE_CODE_SESSION_ID
 
 echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]
