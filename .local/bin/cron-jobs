@@ -266,7 +266,7 @@ def cmd_run(args):
         return 0
     env = dict(os.environ)
     h = str(home())
-    env["PATH"] = f"{h}/.claude/bin:{h}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    env["PATH"] = f"{h}/.claude/bin:{h}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/opt/local/bin"
     started = now_iso()
     t0 = time.monotonic()
     timed_out = False
