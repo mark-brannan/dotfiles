@@ -16,13 +16,10 @@
 #   dotfiles-sync.sh --status   print the last result and exit
 #
 # The result is one line in $STATE/last, which the Claude SessionStart brief
-# reads, and in syslog (tag dotfiles-sync). Exits 0, except in the two states
-# where ~/.claude is left on a commit self-check did not clear and only a hand
-# can settle it: the --keep reset refused, and self-check unable to run (exit
-# outside 1-3, which is checked again each run until it passes). There it prints
-# that one line on stderr and exits 10, the "ran fine, something needs a hand"
-# code cron-jobs run records and cron-jobs status shows, after everything else
-# has run and the status line is written.
+# reads, and in syslog (tag dotfiles-sync). Exits 0, except 10 (cron-jobs' "ran
+# fine, something needs a hand") with that line on stderr, once the run is done
+# and logged, where only a hand can settle ~/.claude: the --keep reset refused,
+# or self-check unable to run (rechecked each run until it passes).
 set -u
 PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 STATE="$HOME/.local/state/dotfiles-sync"; mkdir -p "$STATE"
