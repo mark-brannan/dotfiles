@@ -16,3 +16,10 @@ clone-ff           45s                 * * * * *      ~/.local/bin/clone-ff
 # mem-sample: one JSON line a minute (~0.03 s, ~14 MB peak) of memory, pressure and the largest processes.
 mem-sample         10s                 * * * * *      ~/.local/bin/mem-sample
 joplin-git-bridge  2m  host=NucBoxK12  */5 * * * *    ~/.local/bin/joplin-git-bridge
+# space-weather: NOAA captures and the D-RAP watch, into ~/space-weather/examples/ (captures/ is gitignored).
+# sw-capture-slow runs without --commit: a local commit on protected main leaves the clone ahead, which stalls clone-ff.
+sw-capture-active  2m  host=NucBoxK12  */15 * * * *   cd ~/space-weather && /usr/bin/node scripts/capture.mjs fast --only-if-active
+sw-capture-fast    2m  host=NucBoxK12  0 */3 * * *    cd ~/space-weather && /usr/bin/node scripts/capture.mjs fast
+sw-capture-slow    5m  host=NucBoxK12  17 6 * * *     cd ~/space-weather && /usr/bin/node scripts/capture.mjs slow
+# sw-drap-watch: five samples a minute apart, so one run takes a little over four minutes.
+sw-drap-watch      8m  host=NucBoxK12  41 * * * *     cd ~/space-weather && /usr/bin/node scripts/watch-drap.mjs
