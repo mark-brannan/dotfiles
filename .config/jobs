@@ -11,6 +11,8 @@ prune-worktrees    10m                 40 */6 * * *   ~/.claude/bin/prune-worktr
 prune-scratch      10m                 50 */6 * * *   ~/.claude/bin/prune-scratch --delete
 # github-limits-snapshot exits 2 where no state repo is checked out: nothing to measure, not a failure.
 github-limits-snapshot  2m             17 5 * * *     ~/.claude/bin/github-limits-snapshot || [ $? -eq 2 ]
+# needs-a-hand: a Haiku background session per host, open in Desktop or claude.ai/code; NucBoxK12 also reads GitHub.
+needs-a-hand       2m                  30 6 * * *     cd ~/claude && h=$(hostname -s) && claude --bg --model haiku --remote-control "needs-a-hand $h" -n "needs-a-hand $h" "/needs-a-hand $([ "$h" = NucBoxK12 ] || echo local)"
 # clone-ff: one GraphQL query a minute (~2 s), a fetch only for a clone whose origin moved.
 clone-ff           45s                 * * * * *      ~/.local/bin/clone-ff
 # mem-sample: one JSON line a minute (~0.03 s, ~14 MB peak) of memory, pressure and the largest processes.
