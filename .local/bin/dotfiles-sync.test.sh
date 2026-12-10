@@ -3,7 +3,8 @@
 # clean carry-over of a dirty file; a conflicted re-apply made valid again
 # with the edits kept in the stash; a diverged clone left alone; a plugin
 # update that fails, named; the crontab left to cron-jobs install; self-check
-# after a ~/.claude move, with rollback and hold. Run: sh .local/bin/dotfiles-sync.test.sh
+# after a ~/.claude move, with rollback and hold, and the two states that need a
+# hand (reset refused, self-check unable to run) exiting 10 with a stderr line. Run: sh .local/bin/dotfiles-sync.test.sh
 # Fake homes and local bare repos, ~2 s wall, one core, no network.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"; SYNC="$HERE/dotfiles-sync.sh"
@@ -33,6 +34,8 @@ Y init -q -b main; Y config core.bare false; Y config core.worktree "$H"; Y remo
 Y fetch -q origin; Y reset -q --hard origin/main; Y branch -q --set-upstream-to=origin/main main
 $G clone -q "$W/claude.git" "$H/.claude" 2>/dev/null
 sync() { HOME="$H" sh "$SYNC" >/dev/null 2>&1; cat "$H/.local/state/dotfiles-sync/last"; }
+# syncl: like sync, but sets rc (exit status), err (stderr) and out (the status line)
+syncl() { HOME="$H" sh "$SYNC" >/dev/null 2>"$W/stderr"; rc=$?; err=$(cat "$W/stderr"); out=$(cat "$H/.local/state/dotfiles-sync/last"); }
 up()   { printf '%s\n' "$2" > "$W/$1-up/settings.json"; $G -C "$W/$1-up" commit -qam up; $G -C "$W/$1-up" push -q origin main; }
 C="$H/.claude"; cur() { $G -C "$W/claude-up" show HEAD:settings.json; }
 
@@ -113,8 +116,9 @@ has "claude: skipped: self-check failed at $(git -C "$C" rev-parse --short "$bad
 has '"a": 13' "$(cat "$C/settings.json")" "T10 local edit kept"
 
 # T11: still held while origin/main is the bad commit: no pull, no check
-out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$good" "T11 still held"; eq "$(runs)" 3 "T11 no check"
+syncl; eq "$(git -C "$C" rev-parse HEAD)" "$good" "T11 still held"; eq "$(runs)" 3 "T11 no check"
 has 'claude: skipped: self-check failed at' "$out" "T11 named"
+eq "$rc" 0 "T11 a clean hold is not loud: exit"; eq "$err" "" "T11 a clean hold is not loud: stderr"
 
 # T12: origin/main moves past: hold released, the fix pulled and checked
 rm "$U/BROKEN"; commit 'fix it'
@@ -130,23 +134,36 @@ out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$(upsha)" "T13 flake rolls noth
 
 # T14: self-check could not run (not its own failure code): named, not rolled back
 echo 127 > "$H/sc-exit"; up claude "$(cur | sed 's/"b": 20/"b": 2/')"
-out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$(upsha)" "T14 not rolled back"
+syncl; eq "$(git -C "$C" rev-parse HEAD)" "$(upsha)" "T14 not rolled back"
 has 'self-check could not run (exit 127), not rolled back' "$out" "T14 named"
-rm "$H/sc-exit"
+eq "$rc" 10 "T14 loud: exit 10, needs a hand"
+has '^dotfiles-sync: claude: .*self-check could not run (exit 127), not rolled back$' "$err" "T14 loud: one stderr line"
+eq "$(printf '%s\n' "$err" | wc -l | tr -d ' ')" 1 "T14 loud: exactly one line"
+n=$(runs); syncl; eq "$rc" 10 "T14 still loud on the next run, the move still unvetted"
+has 'claude: current at .*self-check could not run (exit 127)' "$out" "T14 still loud: named"
+eq "$(runs)" "$((n+2))" "T14 still loud: checked again (twice, as a flake guard)"
+rm "$H/sc-exit"; syncl; eq "$rc" 0 "T14 vetted once self-check runs: exit 0"
+has "claude: current at .*self-check ok" "$out" "T14 vetted: named"
+[ -e "$H/.local/state/dotfiles-sync/claude-unchecked" ] && bad "T14 marker left after a pass" || ok
 
 # T15: a bad commit touching a locally edited file: --keep refuses, the clone
 # stays on it, held, and the status says to reset by hand
 good=$(upsha); cur | sed 's/"a": [0-9]*,/"a": 14,/' > "$C/settings.json"
 echo x > "$U/BROKEN"; cur | sed 's/"e": 5/"e": 51/' > "$U/settings.json"; commit 'break it again'; bad=$(upsha)
-out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$bad" "T15 left on the bad commit"
+syncl; eq "$(git -C "$C" rev-parse HEAD)" "$bad" "T15 left on the bad commit"
 has "still checked out: git reset --keep $(git -C "$C" rev-parse --short "$good") refused" "$out" "T15 named"
+eq "$rc" 10 "T15 loud: exit 10, needs a hand"
+has '^dotfiles-sync: claude: skipped: .*git reset --keep .* refused' "$err" "T15 loud: stderr line"
+eq "$(printf '%s\n' "$err" | wc -l | tr -d ' ')" 1 "T15 loud: exactly one line"
+syncl; eq "$rc" 10 "T15 still loud on the next run, while the hold stands"
+has 'refused' "$err" "T15 still loud: stderr line"
 has '"a": 14' "$(cat "$C/settings.json")" "T15 local edit kept"
 
 # T16: an autostash conflict on a failing commit: put back, the stash still named
 git -C "$C" checkout -q -- settings.json; rm "$U/BROKEN"; commit 'fix again'; sync >/dev/null
 good=$(upsha); cur | sed 's/"a": [0-9]*,/"a": 15,/' > "$C/settings.json"
 echo x > "$U/BROKEN"; cur | sed 's/"a": [0-9]*,/"a": 16,/' > "$U/settings.json"; commit 'break it a third time'
-out=$(sync); eq "$(git -C "$C" rev-parse HEAD)" "$good" "T16 put back"
+syncl; eq "$(git -C "$C" rev-parse HEAD)" "$good" "T16 put back"; eq "$rc" 0 "T16 put back is not loud: exit"; eq "$err" "" "T16 put back is not loud: stderr"
 has 'held at .*; skipped your edits to settings.json: they conflicted with upstream and are in git stash' "$out" "T16 hold and stash both named"
 unset CLAUDE_CODE_SESSION_ID
 
