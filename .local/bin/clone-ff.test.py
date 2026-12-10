@@ -174,7 +174,7 @@ class CloneFfTest(unittest.TestCase):
         git(self.clone, "worktree", "add", "-q", str(self.home / "wt"), "-b", "w")
         buf = io.StringIO()
         with redirect_stdout(buf):
-            self.assertEqual(self.mod.main([]), 10)
+            self.assertEqual(self.mod.main([]), 0)
         clones = json.loads((self.home / ".local/state/clone-ff/status.json").read_text())["clones"]
         self.assertEqual(clones["gone"]["state"], "missing")
         self.assertEqual(clones["wt"]["state"], "not-a-clone")

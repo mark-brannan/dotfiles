@@ -10,8 +10,8 @@ files, mid-nothing, and strictly behind: `git merge --ff-only`. Nothing here
 stashes, rebases, merges, checks out, resets or commits; every other state is
 reported, never fixed. One line per clone that needs a hand, and
 ~/.local/state/clone-ff/status.json for the rest. Exit 10 when the run worked
-and at least one clone needs a hand (every state but ok and updated), and then
-the printed lines are those clones only; 0 when none does, printing a line per
+and at least one clone needs a hand (any state but ok, updated, missing and
+not-a-clone), and then the printed lines are those clones only; 0 when none does, printing a line per
 clone fast-forwarded; 1 when it could not run (the query failed).
 
 The clones are ~/<name> for each name in ~/.local/share/non-vended-repos.txt,
@@ -36,7 +36,8 @@ FETCH_TIMEOUT = 20
 GIT_TIMEOUT = 20
 # The jobs contract (~/.local/bin/cron-jobs): ran fine, something needs a hand.
 NEEDS_A_HAND = 10
-FINE = {"ok", "updated"}
+# Absent or a worktree is configuration, not drift: never a hand.
+FINE = {"ok", "updated", "missing", "not-a-clone"}
 MID_OP = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
 SLUG_RE = re.compile(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$")
 

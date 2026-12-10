@@ -169,4 +169,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        finish(1)  # a crash is a failure: flush the held INFO lines first
+        raise
