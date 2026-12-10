@@ -139,7 +139,12 @@ has 'self-check could not run (exit 127), not rolled back' "$out" "T14 named"
 eq "$rc" 10 "T14 loud: exit 10, needs a hand"
 has '^dotfiles-sync: claude: .*self-check could not run (exit 127), not rolled back$' "$err" "T14 loud: one stderr line"
 eq "$(printf '%s\n' "$err" | wc -l | tr -d ' ')" 1 "T14 loud: exactly one line"
-rm "$H/sc-exit"
+n=$(runs); syncl; eq "$rc" 10 "T14 still loud on the next run, the move still unvetted"
+has 'claude: current at .*self-check could not run (exit 127)' "$out" "T14 still loud: named"
+eq "$(runs)" "$((n+2))" "T14 still loud: checked again (twice, as a flake guard)"
+rm "$H/sc-exit"; syncl; eq "$rc" 0 "T14 vetted once self-check runs: exit 0"
+has "claude: current at .*self-check ok" "$out" "T14 vetted: named"
+[ -e "$H/.local/state/dotfiles-sync/claude-unchecked" ] && bad "T14 marker left after a pass" || ok
 
 # T15: a bad commit touching a locally edited file: --keep refuses, the clone
 # stays on it, held, and the status says to reset by hand

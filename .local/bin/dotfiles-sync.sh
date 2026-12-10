@@ -19,9 +19,10 @@
 # reads, and in syslog (tag dotfiles-sync). Exits 0, except in the two states
 # where ~/.claude is left on a commit self-check did not clear and only a hand
 # can settle it: the --keep reset refused, and self-check unable to run (exit
-# outside 1-3). There it prints that one line on stderr and exits 10, the "ran
-# fine, something needs a hand" code cron-jobs run records and cron-jobs status
-# shows, after everything else has run and the status line is written.
+# outside 1-3, which is checked again each run until it passes). There it prints
+# that one line on stderr and exits 10, the "ran fine, something needs a hand"
+# code cron-jobs run records and cron-jobs status shows, after everything else
+# has run and the status line is written.
 set -u
 PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 STATE="$HOME/.local/state/dotfiles-sync"; mkdir -p "$STATE"
@@ -49,6 +50,7 @@ pull() {
 
 cg() { git -C "$HOME/.claude" "$@" 2>/dev/null; }
 HOLD="$STATE/claude-hold"
+UNCHECKED="$STATE/claude-unchecked"  # "post pre": HEAD is a move self-check could not vet
 NEEDS_A_HAND=10  # cron-jobs' "ran fine, something needs a hand"
 check() { env -u CLAUDE_CODE_SESSION_ID "$HOME/.claude/bin/self-check" --offline >/dev/null 2>&1; }
 held() { # the status phrase while the hold stands
@@ -63,13 +65,17 @@ sync_claude() {
     rm -f "$HOLD"
   fi
   pre=$(cg rev-parse HEAD); out=$(pull claude cg); post=$(cg rev-parse HEAD)
+  if [ -s "$UNCHECKED" ]; then  # still on a move never vetted: vet it again, loud until it is
+    read -r unvetted before < "$UNCHECKED"
+    if [ "$post" = "$unvetted" ]; then pre=$before; else rm -f "$UNCHECKED"; fi
+  fi
   if [ "$pre" = "$post" ] || [ "$(cg symbolic-ref -q --short HEAD)" != main ]; then echo "$out"; return; fi
   check || check; rc=$?  # a second run, so one flake rolls nothing back
   case $rc in
-  0) echo "$out, self-check ok" ;;
-  1|2|3) echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null; s=; case $out in *"git stash") s="; ${out#claude: }" ;; esac
+  0) rm -f "$UNCHECKED"; echo "$out, self-check ok" ;;
+  1|2|3) rm -f "$UNCHECKED"; echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null; s=; case $out in *"git stash") s="; ${out#claude: }" ;; esac
      h=$(held); hrc=$?; echo "$h$s"; return $hrc ;;
-  *) echo "$out, self-check could not run (exit $rc), not rolled back"; return $NEEDS_A_HAND ;;
+  *) echo "$post $pre" > "$UNCHECKED"; echo "$out, self-check could not run (exit $rc), not rolled back"; return $NEEDS_A_HAND ;;
   esac
 }
 
