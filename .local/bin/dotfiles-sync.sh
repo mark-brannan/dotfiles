@@ -15,8 +15,13 @@
 #   dotfiles-sync.sh --install  install the cron jobs (cron-jobs install)
 #   dotfiles-sync.sh --status   print the last result and exit
 #
-# Always exits 0. The result is one line in $STATE/last, which the Claude
-# SessionStart brief reads, and in syslog (tag dotfiles-sync).
+# The result is one line in $STATE/last, which the Claude SessionStart brief
+# reads, and in syslog (tag dotfiles-sync). Exits 0, except in the two states
+# where ~/.claude is left on a commit self-check did not clear and only a hand
+# can settle it: the --keep reset refused, and self-check unable to run (exit
+# outside 1-3). There it prints that one line on stderr and exits 10, the "ran
+# fine, something needs a hand" code cron-jobs run records and cron-jobs status
+# shows, after everything else has run and the status line is written.
 set -u
 PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 STATE="$HOME/.local/state/dotfiles-sync"; mkdir -p "$STATE"
@@ -44,10 +49,11 @@ pull() {
 
 cg() { git -C "$HOME/.claude" "$@" 2>/dev/null; }
 HOLD="$STATE/claude-hold"
+NEEDS_A_HAND=10  # cron-jobs' "ran fine, something needs a hand"
 check() { env -u CLAUDE_CODE_SESSION_ID "$HOME/.claude/bin/self-check" --offline >/dev/null 2>&1; }
 held() { # the status phrase while the hold stands
   read -r bad pre < "$HOLD"; b=$(cg rev-parse --short "$bad"); p=$(cg rev-parse --short "$pre")
-  if [ "$(cg rev-parse HEAD)" = "$bad" ]; then echo "claude: skipped: self-check failed at $b, still checked out: git reset --keep $p refused (local edits in files it changes); run ~/.claude/bin/self-check, then that reset by hand"
+  if [ "$(cg rev-parse HEAD)" = "$bad" ]; then echo "claude: skipped: self-check failed at $b, still checked out: git reset --keep $p refused (local edits in files it changes); run ~/.claude/bin/self-check, then that reset by hand"; return $NEEDS_A_HAND
   else echo "claude: skipped: self-check failed at $b; held at $(cg rev-parse --short HEAD) until origin/main moves past it (run ~/.claude/bin/self-check to see why; rm $HOLD to retry now)"; fi
 }
 sync_claude() {
@@ -61,19 +67,25 @@ sync_claude() {
   check || check; rc=$?  # a second run, so one flake rolls nothing back
   case $rc in
   0) echo "$out, self-check ok" ;;
-  1|2|3) echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null; s=; case $out in *"git stash") s="; ${out#claude: }" ;; esac; echo "$(held)$s" ;;
-  *) echo "$out, self-check could not run (exit $rc), not rolled back" ;;
+  1|2|3) echo "$post $pre" > "$HOLD"; cg reset -q --keep "$pre" >/dev/null; s=; case $out in *"git stash") s="; ${out#claude: }" ;; esac
+     h=$(held); hrc=$?; echo "$h$s"; return $hrc ;;
+  *) echo "$out, self-check could not run (exit $rc), not rolled back"; return $NEEDS_A_HAND ;;
   esac
 }
 
 msg=$(pull dotfiles yadm); yadm alt >/dev/null 2>&1
 # The pull may have changed ~/.config/jobs; re-install the crontab block.
 "$HOME/.local/bin/cron-jobs" install --quiet >/dev/null 2>&1 || msg="$msg; cron-jobs: install failed, run ~/.local/bin/cron-jobs install by hand"
-[ -d "$HOME/.claude/.git" ] && msg="$msg; $(sync_claude)"
+need=0
+if [ -d "$HOME/.claude/.git" ]; then
+  c=$(sync_claude); need=$?; msg="$msg; $c"
+  [ "$need" -eq "$NEEDS_A_HAND" ] && echo "dotfiles-sync: $c" >&2
+fi
 for p in ${SYNC_PLUGINS-languette@languette}; do
   if claude plugin marketplace update "${p#*@}" >/dev/null 2>&1 && claude plugin update "$p" </dev/null >/dev/null 2>&1
   then msg="$msg; ${p%@*}: current"; else msg="$msg; ${p%@*}: update failed, run claude plugin update $p by hand"; fi
 done
 printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$msg" > "$STATE/last"
 command -v logger >/dev/null 2>&1 && logger -t dotfiles-sync "$msg"
+[ "$need" -eq "$NEEDS_A_HAND" ] && exit "$NEEDS_A_HAND"
 exit 0
