@@ -11,7 +11,7 @@ name: CI
 # renaming a job changes a line in `needs:` and touches no ruleset.
 #
 # Same pattern as every other vended repo (mark-brannan/.github's ci-gate.yml
-# has the contract). Non-gating workflows -- churn guard, Claude review --
+# has the contract). Non-gating workflows -- Claude review --
 # stay in their own files.
 #
 # Runs on pull requests and on push to main. The secret scanners are not
