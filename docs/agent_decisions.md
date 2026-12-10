@@ -39,3 +39,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261210t010418z
 - joplin-git-bridge: INFO lines held to run end and dropped on an exit-10 run Undo: print INFO lines to stderr or at once instead of holding them ([#602](https://github.com/mark-brannan/dotfiles/pull/602))
+
+### 20261210t013230z
+- clone-ff: missing and not-a-clone are not needs-a-hand states; an absent clone is configuration Undo: drop missing/not-a-clone from FINE in clone-ff ([#602](https://github.com/mark-brannan/dotfiles/pull/602))
