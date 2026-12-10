@@ -11,8 +11,8 @@ prune-worktrees    10m                 40 */6 * * *   ~/.claude/bin/prune-worktr
 prune-scratch      10m                 50 */6 * * *   ~/.claude/bin/prune-scratch --delete
 # github-limits-snapshot exits 2 where no state repo is checked out: nothing to measure, not a failure.
 github-limits-snapshot  2m             17 5 * * *     ~/.claude/bin/github-limits-snapshot || [ $? -eq 2 ]
-# needs-a-hand: a Haiku background session per host, open in Desktop or claude.ai/code; NucBoxK12 also reads GitHub.
-needs-a-hand       2m                  30 6 * * *     cd ~/claude && h=$(hostname -s) && claude --bg --model haiku --remote-control "needs-a-hand $h" -n "needs-a-hand $h" "/needs-a-hand $([ "$(printf %s "$h" | tr A-Z a-z)" = nucboxk12 ] || echo local)"
+# needs-a-hand: a Haiku background session per host, open in Desktop or claude.ai/code; NucBoxK12 also reads GitHub. A "Workspace not trusted" refusal exits 0 from claude, so the job fails on it.
+needs-a-hand       2m                  30 6 * * *     cd ~/claude && { h=$(hostname -s); out=$(claude --bg --model haiku --remote-control "needs-a-hand $h" -n "needs-a-hand $h" "/needs-a-hand $([ "$(printf %s "$h" | tr A-Z a-z)" = nucboxk12 ] || echo local)" 2>&1); rc=$?; printf '%s\n' "$out"; [ $rc -eq 0 ] && ! printf %s "$out" | grep -qi 'not trusted'; }
 # clone-ff: one GraphQL query a minute (~2 s), a fetch only for a clone whose origin moved.
 clone-ff           45s                 * * * * *      ~/.local/bin/clone-ff
 # mem-sample: one JSON line a minute (~0.03 s, ~14 MB peak) of memory, pressure and the largest processes.
