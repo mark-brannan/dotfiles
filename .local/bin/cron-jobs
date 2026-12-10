@@ -8,6 +8,9 @@
 A list line is `name timeout [host=a,b] m h dom mon dow command...`. The
 command is a sh string; the crontab names the job only, so it never needs
 cron quoting. State lives in ~/.local/state/jobs/.
+
+A job's exit: 0 is fine; 10 is "ran fine, something needs a hand", and each
+line it printed in that run names one such thing; anything else is a failure.
 """
 import datetime
 import fcntl
@@ -31,6 +34,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 TIMEOUT_RE = re.compile(r"^(\d+)([smh])$")
 FIELD_RE = re.compile(r"^[0-9A-Za-z*/,-]+$")
 UNIT = {"s": 1, "m": 60, "h": 3600}
+NEEDS_A_HAND = 10
 
 
 class ListError(Exception):
@@ -325,6 +329,8 @@ def cmd_status(args):
         try:
             last = json.loads((state_dir() / f'{j["name"]}.last').read_text())
             ran, code = last["started"], ("timeout" if last.get("timed_out") else str(last["exit"]))
+            if code == str(NEEDS_A_HAND):
+                code += " (needs a hand)"
         except (OSError, ValueError, KeyError):
             last, ran, code = None, "never", "-"
         if not runs_here(j, host):

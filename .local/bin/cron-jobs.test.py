@@ -249,6 +249,21 @@ class Status(Base):
         self.jobs("run", "alpha")
         self.assertEqual(self.jobs("status").returncode, 1)
 
+    def test_status_shows_needs_a_hand_apart_from_failure(self):
+        self.jobs("install")
+        self.write_list(LIST.replace("echo alpha", "echo 'proj: dirty-behind'; exit 10"))
+        self.assertEqual(self.jobs("run", "alpha").returncode, 10)
+        last = json.loads((self.home / ".local/state/jobs/alpha.last").read_text())
+        self.assertEqual(last["exit"], 10)
+        r = self.jobs("status")
+        self.assertEqual(r.returncode, 1)
+        row = next(l for l in r.stdout.splitlines() if l.startswith("alpha"))
+        self.assertIn("10 (needs a hand)", row)
+        self.write_list(LIST.replace("echo alpha", "exit 1"))
+        self.jobs("run", "alpha")
+        row = next(l for l in self.jobs("status").stdout.splitlines() if l.startswith("alpha"))
+        self.assertNotIn("needs a hand", row)
+
     def test_status_flags_a_bad_line(self):
         self.jobs("install")
         self.write_list(LIST + "gamma 1x */5 * * * * true\n")

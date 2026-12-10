@@ -3,7 +3,7 @@
 #
 # What matters: a clean sync with new files is committed by path with the
 # counts in the message; open conflicts are reported and the rest still
-# commits; Joplin unreachable or a locked workspace skips quietly; a partial
+# commits, exiting 10 with only the WARNING lines; Joplin unreachable or a locked workspace skips quietly; a partial
 # run or a busy repo (detached HEAD) never commits; a token in tool output
 # never reaches the log. joplin-md-sync itself is a stub driven by env vars.
 import importlib.machinery
@@ -91,14 +91,30 @@ class BridgeTest(unittest.TestCase):
         status = json.loads(self.mod.STATUS.read_text())
         self.assertIsNotNone(status["workspaces"][0]["commit"])
 
-    def test_conflicts_are_reported_and_the_rest_commits(self):
+    def test_conflicts_need_a_hand_and_the_rest_commits(self):
         os.environ.update(STUB_EXIT="2", STUB_WRITE="1")
         rc, out = self.run_main()
-        self.assertEqual(rc, 0)
-        self.assertIn("WARNING", out)
+        self.assertEqual(rc, 10)
         self.assertIn("1 open conflict(s)", out)
         self.assertIn("conflicts list", out)
         self.assertEqual(self.head_subject(), "joplin: sync joplin: 1 pulled, 2 pushed")
+        # Each printed line is one item for a person: the INFO commit line is dropped.
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 1, out)
+        self.assertTrue(lines[0].startswith("WARNING: joplin: 1 open conflict(s)"), out)
+
+    def test_info_lines_print_on_a_run_that_fails(self):
+        os.environ["STUB_WRITE"] = "1"
+        real = self.mod.sync_one
+        def flaky(root):
+            if root.name == "gone":
+                raise FileNotFoundError("No such file: joplin-md-sync")
+            return real(root)
+        self.mod.sync_one = flaky
+        self.mod.WORKSPACES.write_text(f"{self.tmp / 'gone'}\n{self.root}\n")
+        rc, out = self.run_main()
+        self.assertEqual(rc, 1)
+        self.assertIn("INFO: joplin: committed", out)
 
     def test_joplin_unreachable_skips_quietly(self):
         os.environ["STUB_EXIT"] = "4"
@@ -124,7 +140,7 @@ class BridgeTest(unittest.TestCase):
         os.environ["STUB_WRITE"] = "1"
         git(self.repo, "checkout", "-q", "--detach")
         rc, out = self.run_main()
-        self.assertEqual(rc, 0)
+        self.assertEqual(rc, 10)
         self.assertIn("detached HEAD", out)
         self.assertIn("note.md", git(self.repo, "status", "--porcelain", "-uall").stdout)
 
