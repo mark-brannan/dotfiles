@@ -33,3 +33,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261210t010411z
 - clone-ff: updated is not needs-a-hand; its lines print only on an exit-0 run Undo: count updated as needs-a-hand in clone-ff FINE set and print its lines always ([#602](https://github.com/mark-brannan/dotfiles/pull/602))
+
+### 20261210t010414z
+- joplin-git-bridge: a busy repo (synced, not committed) counts as needs-a-hand beside open conflicts Undo: drop needs_a_hand from the repo_busy branch in joplin-git-bridge ([#602](https://github.com/mark-brannan/dotfiles/pull/602))
