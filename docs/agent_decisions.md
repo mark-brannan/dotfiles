@@ -36,3 +36,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261210t010414z
 - joplin-git-bridge: a busy repo (synced, not committed) counts as needs-a-hand beside open conflicts Undo: drop needs_a_hand from the repo_busy branch in joplin-git-bridge ([#602](https://github.com/mark-brannan/dotfiles/pull/602))
+
+### 20261210t010418z
+- joplin-git-bridge: INFO lines held to run end and dropped on an exit-10 run Undo: print INFO lines to stderr or at once instead of holding them ([#602](https://github.com/mark-brannan/dotfiles/pull/602))
