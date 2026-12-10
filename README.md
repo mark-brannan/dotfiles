@@ -51,10 +51,7 @@ Its runbook is [RUNBOOK.md there](https://github.com/mark-brannan/claude/blob/ma
   markers live, which on the boat left `settings.json` invalid and every hook
   denying. So a pull that ends with unmerged paths gets upstream's copy of
   those files checked out, the local edits stay in the stash, and the status
-  line names them. A `skipped` in the status is the machine asking for a hand;
-  in the two states that only a hand can settle (the rollback's `reset --keep`
-  refused, or `self-check` unable to run) the sync also prints that line on
-  stderr and exits 10, which `cron-jobs status` shows as "needs a hand".
+  line names them. A `skipped` in the status is the machine asking for a hand.
 
 * **Memory exhaustion.** `earlyoom` (apt; `bootstrap` flags it missing) kills the
   largest process before the VM thrashes, as one did for seven hours on
