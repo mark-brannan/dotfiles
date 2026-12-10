@@ -3,7 +3,8 @@
 #
 # What matters: a clean clone behind its default branch fast-forwards; every
 # other state (feature branch, dirty tracked file, mid-rebase, diverged, an
-# untracked file in the way) leaves the clone exactly as it was and says why.
+# untracked file in the way) leaves the clone exactly as it was, says why, and
+# exits 10 (ran fine, needs a hand) with one printed line per such clone.
 # Each test builds a throwaway origin and a clone at $HOME/<name>; the GraphQL
 # query is stubbed by replacing remote_heads with the origin's real head.
 import importlib.machinery
@@ -76,11 +77,11 @@ class CloneFfTest(unittest.TestCase):
             commit(self.up, "a.txt", f"upstream {i}\n", f"up {i}")
         git(self.up, "push", "-q", "origin", "main")
 
-    def run_ff(self, *argv):
+    def run_ff(self, *argv, rc=0):
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc = self.mod.main(list(argv))
-        self.assertEqual(rc, 0)
+            got = self.mod.main(list(argv))
+        self.assertEqual(got, rc)
         status = json.loads((self.home / ".local/state/clone-ff/status.json").read_text())
         return status["clones"]["proj"], buf.getvalue()
 
@@ -109,16 +110,29 @@ class CloneFfTest(unittest.TestCase):
         git(self.clone, "switch", "-q", "-c", "feature")
         before = self.head()
         self.upstream(3)
-        st, printed = self.run_ff()
+        st, printed = self.run_ff(rc=10)
         self.assertEqual((st["state"], st["branch"], st["behind"]), ("off-default", "feature", 3))
         self.assertEqual(self.head(), before)
         self.assertIn("proj: off-default: on feature, 3 behind origin/main", printed)
+
+    def test_needs_a_hand_prints_only_those_clones(self):
+        # One clone needs a hand, one fast-forwards: exit 10, one line, one item.
+        (self.home / ".local/share/vended-repos.txt").write_text("proj\nother\n")
+        other = self.home / "other"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(other)], check=True, capture_output=True)
+        self.upstream()
+        (self.clone / "a.txt").write_text("my edit\n")
+        st, printed = self.run_ff(rc=10)
+        self.assertEqual(st["state"], "dirty-behind")
+        self.assertEqual(printed, "proj: dirty-behind: tracked changes; 1 behind origin/main\n")
+        clones = json.loads((self.home / ".local/state/clone-ff/status.json").read_text())["clones"]
+        self.assertEqual(clones["other"]["state"], "updated")
 
     def test_dirty_tracked_file_and_behind_is_left_alone(self):
         self.upstream()
         before = self.head()
         (self.clone / "a.txt").write_text("my edit\n")
-        st, _ = self.run_ff()
+        st, _ = self.run_ff(rc=10)
         self.assertEqual(st["state"], "dirty-behind")
         self.assertEqual(self.head(), before)
         self.assertEqual((self.clone / "a.txt").read_text(), "my edit\n")
@@ -130,7 +144,7 @@ class CloneFfTest(unittest.TestCase):
         r = subprocess.run(["git", "-C", str(self.clone), "rebase", "origin/main"], capture_output=True)
         self.assertNotEqual(r.returncode, 0)  # conflict: rebase stops midway
         before = self.head()
-        st, _ = self.run_ff()
+        st, _ = self.run_ff(rc=10)
         self.assertEqual(st["state"], "mid-op")
         self.assertEqual(self.head(), before)
         self.assertTrue((self.clone / ".git" / "rebase-merge").exists())
@@ -139,7 +153,7 @@ class CloneFfTest(unittest.TestCase):
         commit(self.clone, "b.txt", "local\n", "local")
         before = self.head()
         self.upstream()
-        st, printed = self.run_ff()
+        st, printed = self.run_ff(rc=10)
         self.assertEqual((st["state"], st["ahead"], st["behind"]), ("diverged", 1, 1))
         self.assertEqual(self.head(), before)
         self.assertIn("proj: diverged:", printed)
@@ -149,7 +163,7 @@ class CloneFfTest(unittest.TestCase):
         git(self.up, "push", "-q", "origin", "main")
         (self.clone / "new.txt").write_text("mine\n")
         before = self.head()
-        st, _ = self.run_ff()
+        st, _ = self.run_ff(rc=10)
         self.assertEqual(st["state"], "ff-refused")
         self.assertIn("untracked", st["reason"])
         self.assertEqual(self.head(), before)
@@ -160,7 +174,7 @@ class CloneFfTest(unittest.TestCase):
         git(self.clone, "worktree", "add", "-q", str(self.home / "wt"), "-b", "w")
         buf = io.StringIO()
         with redirect_stdout(buf):
-            self.assertEqual(self.mod.main([]), 0)
+            self.assertEqual(self.mod.main([]), 10)
         clones = json.loads((self.home / ".local/state/clone-ff/status.json").read_text())["clones"]
         self.assertEqual(clones["gone"]["state"], "missing")
         self.assertEqual(clones["wt"]["state"], "not-a-clone")
@@ -172,7 +186,7 @@ class CloneFfTest(unittest.TestCase):
                 raise subprocess.TimeoutExpired(["git", "--no-optional-locks", "-C", str(repo), *args], 20)
             return real(repo, *args, **kw)
         self.mod.git = slow
-        st, printed = self.run_ff()
+        st, printed = self.run_ff(rc=10)
         self.assertEqual(st["state"], "timeout")
         self.assertIn("proj: timeout: git rev-list timed out after 20s", printed)
 

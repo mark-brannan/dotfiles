@@ -8,9 +8,11 @@
 A clone moves only when it sits on its default branch, clean in its tracked
 files, mid-nothing, and strictly behind: `git merge --ff-only`. Nothing here
 stashes, rebases, merges, checks out, resets or commits; every other state is
-reported, never fixed. One line per clone that is not plain "ok", and
-~/.local/state/clone-ff/status.json for the rest. Exit 0 when the run worked,
-however many clones need a hand; 1 when it could not run (the query failed).
+reported, never fixed. One line per clone that needs a hand, and
+~/.local/state/clone-ff/status.json for the rest. Exit 10 when the run worked
+and at least one clone needs a hand (every state but ok and updated), and then
+the printed lines are those clones only; 0 when none does, printing a line per
+clone fast-forwarded; 1 when it could not run (the query failed).
 
 The clones are ~/<name> for each name in ~/.local/share/non-vended-repos.txt,
 ~/.local/share/vended-repos.txt and EXTRAS. Not claude_prompts_scratch: its
@@ -32,6 +34,9 @@ EXTRAS = ["homebrew-tap", "coderabbit"]
 EXCLUDE = {"claude_prompts_scratch"}
 FETCH_TIMEOUT = 20
 GIT_TIMEOUT = 20
+# The jobs contract (~/.local/bin/cron-jobs): ran fine, something needs a hand.
+NEEDS_A_HAND = 10
+FINE = {"ok", "updated"}
 MID_OP = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
 SLUG_RE = re.compile(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$")
 
@@ -203,10 +208,12 @@ def run(now_mode):
     tmp = sd / "status.json.tmp"
     tmp.write_text(json.dumps(status, indent=1) + "\n")
     os.replace(tmp, sd / "status.json")
-    for n, st in clones.items():
-        if st["state"] != "ok":
-            print(f"{n}: {st['state']}: {st['reason']}")
-    return status
+    # Each printed line on a needs-a-hand run is one item for a person, so a
+    # fast-forward is printed only when nothing needs a hand.
+    hand = [n for n, st in clones.items() if st["state"] not in FINE]
+    for n in hand or [n for n, st in clones.items() if st["state"] != "ok"]:
+        print(f"{n}: {clones[n]['state']}: {clones[n]['reason']}")
+    return bool(hand)
 
 
 def main(argv):
@@ -224,11 +231,11 @@ def main(argv):
             print("clone-ff: another run holds the lock; skipped")
             return 0
         try:
-            run(now_mode)
+            needs_a_hand = run(now_mode)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
             print(f"clone-ff: {e}", file=sys.stderr)
             return 1
-    return 0
+    return NEEDS_A_HAND if needs_a_hand else 0
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
