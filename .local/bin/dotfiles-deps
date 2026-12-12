@@ -33,7 +33,7 @@ while read -r plat kind cmd pkg check; do
   rows=$((rows + 1))
   [ -n "$check" ] || check="command -v $cmd"
   if sh -c "$check" >/dev/null 2>&1; then continue; fi
-  echo "missing: $cmd ($kind), package: $pkg"
+  if sh -c "$check" >/dev/null 2>&1 </dev/null; then continue; fi
   if [ "$kind" = required ]; then req_missing=$((req_missing + 1)); else opt_missing=$((opt_missing + 1)); fi
 done < "$LIST"
 
