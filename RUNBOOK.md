@@ -33,22 +33,20 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 
 ## Set up a new machine
 
-**1 — Tooling.** `tmux` is optional. Intel Macs skip brew (that path
-is unwritten); the checks still hold.
+**1 — Tooling.** What each platform needs is
+[.config/dotfiles/deps.list](.config/dotfiles/deps.list); install its `package`
+column for your platform. `tmux` is optional. Intel Macs skip brew (that path
+is unwritten).
 
 ```zsh
+L=https://raw.githubusercontent.com/mark-brannan/dotfiles/main/.config/dotfiles/deps.list
 # macOS, Apple Silicon
-brew install yadm age sops jq gh flock coreutils bash tmux
-command -v yadm age sops jq gh flock gtimeout   # all seven
-bash -c 'mapfile -t x </dev/null' && echo ok    # bash 4+ first on PATH
-```
-
-```bash
+brew install $(curl -fsSL $L | awk '$1=="macos" && $4!="-" {print $4}' | sort -u)
 # Linux / WSL / Raspberry Pi OS
-sudo apt-get install -y yadm age jq gh curl tmux earlyoom
+sudo apt-get install -y $(curl -fsSL $L | awk '$1=="linux" && $4!="-" {print $4}' | sort -u)
 ```
 
-sops has no apt package; install the checksummed release binary (amd64 or
+Linux has no sops package; install the checksummed release binary (amd64 or
 arm64 — 32-bit Pi OS has no build):
 
 ```bash
@@ -59,7 +57,6 @@ curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/$B"
 curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/sops-$V.checksums.txt"
 sha256sum --check --ignore-missing "sops-$V.checksums.txt"   # must print: <binary>: OK
 sudo install -m 0755 "$B" /usr/local/bin/sops
-command -v yadm age sops jq gh      # all five, before continuing
 ```
 
 Claude Code on Linux comes from Anthropic's signed apt repo; check the key:
@@ -102,6 +99,7 @@ yadm bootstrap      # idempotent; safe to re-run at any time
 **4 — Verify.** The bootstrap prints `==> bootstrap done`. Then:
 
 ```bash
+~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1)
 ls -l ~/.config/secrets/          # one .env per tracked secrets/*.sops.env
 yadm status --short               # expect clean, or only files you know about
 sh ~/.local/bin/dotfiles-triage.sh | head -40   # read-only inventory vs policy
