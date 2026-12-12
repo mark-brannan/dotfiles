@@ -1,0 +1,33 @@
+# The tools each platform needs. One row per tool; `dotfiles-deps` reads this.
+# Columns, whitespace-separated:
+#   platform  kind  command  package  [check]
+# platform  macos | linux (WSL and Raspberry Pi OS count as linux)
+# kind      required | optional
+# command   what the tool is called on PATH
+# package   what the package manager calls it; `-` when it has none
+# check     optional: rest of the row, run with sh -c; default `command -v <command>`
+# Package-manager installs of this list: RUNBOOK.md, "Set up a new machine".
+
+# macOS, Apple Silicon (brew)
+macos  required  yadm      yadm
+macos  required  age       age
+macos  required  sops      sops
+macos  required  jq        jq
+macos  required  gh        gh
+macos  required  flock     flock
+macos  required  gtimeout  coreutils
+macos  required  bash      bash       bash -c 'mapfile -t x </dev/null'
+macos  optional  tmux      tmux
+
+# Linux / WSL / Raspberry Pi OS (apt; flock and timeout ship with util-linux and coreutils)
+linux  required  yadm      yadm
+linux  required  age       age
+# sops has no apt package: a checksummed release binary, see RUNBOOK
+linux  required  sops      -
+linux  required  jq        jq
+linux  required  gh        gh
+linux  required  curl      curl
+linux  required  flock     util-linux
+linux  required  timeout   coreutils
+linux  optional  tmux      tmux
+linux  optional  earlyoom  earlyoom
