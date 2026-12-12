@@ -42,7 +42,7 @@ is unwritten).
 L=https://raw.githubusercontent.com/mark-brannan/dotfiles/main/.config/dotfiles/deps.list
 # macOS, Apple Silicon
 brew install $(curl -fsSL $L | awk '$1=="macos" && $4!="-" {print $4}' | sort -u)
-# Linux / WSL / Raspberry Pi OS (curl first: the fetch needs it)
+# Linux / WSL / Raspberry Pi OS (curl first)
 sudo apt-get install -y curl
 sudo apt-get install -y $(curl -fsSL $L | awk '$1=="linux" && $4!="-" {print $4}' | sort -u)
 ```
