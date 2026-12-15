@@ -168,6 +168,18 @@ class Run(Base):
         log = self.state("hi.log").read_text()
         self.assertIn(f"{self.home}\n{self.home}/.claude/bin:{self.home}/.local/bin:", log)
 
+    def test_gh_token_from_the_jobs_secret(self):
+        self.write_list("hi 1m * * * * *  echo \"tok=${GH_TOKEN:-none}\"\n")
+        self.jobs("run", "hi")
+        self.assertIn("tok=none\n", self.state("hi.log").read_text())
+        sec = self.home / ".config" / "secrets"
+        sec.mkdir()
+        (sec / "jobs-github-token.env").write_text("# written by yadm bootstrap\nGH_TOKEN=github_pat_x\n")
+        self.jobs("run", "hi")
+        self.assertIn("tok=github_pat_x\n", self.state("hi.log").read_text())
+        self.jobs("run", "hi", GH_TOKEN="from-env")
+        self.assertIn("tok=from-env\n", self.state("hi.log").read_text())
+
     def test_timeout_kills_the_process_group(self):
         marker = self.home / "survived"
         self.write_list(f"slow 1s * * * * *  (sleep 3; touch {marker}) & sleep 30\n")

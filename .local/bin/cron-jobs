@@ -53,6 +53,21 @@ def state_dir():
     return home() / ".local" / "state" / "jobs"
 
 
+def jobs_gh_token():
+    """GH_TOKEN for the jobs, from the decrypted secret secrets/jobs-github-token.sops.env:
+    cron cannot read gh's own login, which sits in the macOS keychain. None when the
+    secret is absent (the jobs then run as before)."""
+    try:
+        text = (home() / ".config" / "secrets" / "jobs-github-token.env").read_text()
+    except OSError:
+        return None
+    for line in text.splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key.removeprefix("export ").strip() == "GH_TOKEN":
+            return value.strip().strip("'\"") or None
+    return None
+
+
 def parse(text, where="~/.config/jobs", strict=True):
     """Return (jobs, problems). Strict raises on the first bad line; lenient
     skips it, so one bad line never stops the other jobs (the sync among them)."""
@@ -271,6 +286,10 @@ def cmd_run(args):
     env = dict(os.environ)
     h = str(home())
     env["PATH"] = f"{h}/.claude/bin:{h}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/opt/local/bin"
+    if not env.get("GH_TOKEN"):
+        token = jobs_gh_token()
+        if token:
+            env["GH_TOKEN"] = token
     started = now_iso()
     t0 = time.monotonic()
     timed_out = False
