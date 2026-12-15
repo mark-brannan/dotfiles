@@ -9,8 +9,8 @@ state-push         2m                  */5 * * * *    ~/.claude/bin/state-push |
 metrics-dashboard  5m                  15 */4 * * *   ~/.claude/bin/metrics-db --github --quiet && ~/.claude/bin/metrics-dashboard
 prune-worktrees    10m                 40 */6 * * *   ~/.claude/bin/prune-worktrees --delete
 prune-scratch      10m                 50 */6 * * *   ~/.claude/bin/prune-scratch --delete
-# typed-archive: re-archives the words typed in local transcripts into the state repo (extract.py ran 1.5 to 2.3 min, measured 2026-12-15, so 6m); the Stop hook or state-push commits it. Exits 0 where no state repo is checked out.
-typed-archive      6m                  20 3 * * *     d=$HOME/claude_prompts_scratch/state/global/transcript-archive; [ -f $d/extract.py ] || exit 0; python3 -I $d/extract.py $HOME/.claude/projects $d/typed
+# typed-archive: re-archives the words typed in local transcripts into the state repo (extract.py ran 1.5 to 2.3 min, measured 2026-12-15, so 6m); the Stop hook or state-push commits it. Exits 0 where no state repo is checked out; fails if it is there without extract.py.
+typed-archive      6m                  20 3 * * *     r=$(python3 ~/.claude/lib/state.py state_repo) || exit 0; d=$r/state/global/transcript-archive; python3 -I $d/extract.py $HOME/.claude/projects $d/typed
 # github-limits-snapshot exits 2 where no state repo is checked out: nothing to measure, not a failure.
 github-limits-snapshot  2m             17 5 * * *     ~/.claude/bin/github-limits-snapshot || [ $? -eq 2 ]
 # needs-a-hand: a Haiku background session per host, open in Desktop or claude.ai/code; NucBoxK12 also reads GitHub. A "Workspace not trusted" refusal exits 0 from claude, so the job fails on it.
