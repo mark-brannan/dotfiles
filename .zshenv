@@ -16,3 +16,9 @@ else
 fi
 
 export GITHUB_USERNAME=mark-brannan
+
+# sops on macOS looks in ~/Library/Application Support, not ~/.config, so a bare
+# `sops -d` fails to find the age identity that bootstrap installs here.
+if [ -f "$HOME/.config/sops/age/keys.txt" ]; then
+    export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
+fi
