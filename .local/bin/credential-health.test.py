@@ -92,14 +92,22 @@ class CredentialHealth(unittest.TestCase):
         self.secret("locked", f"GITHUB_PERSONAL_ACCESS_TOKEN={FAKE}\n")
         (self.home / "secrets/on-demand/locked.sops.env").write_text("x=ENC[fake]\n")
         (self.home / "secrets/on-demand/app.sops.env").write_text("x=ENC[fake]\n")
-        rc, out, rows = self.run_job()
+        with tempfile.TemporaryFile() as fd1:  # the job's real fd 1: cron-jobs logs it
+            saved = os.dup(1)
+            os.dup2(fd1.fileno(), 1)
+            try:
+                rc, out, rows = self.run_job()
+            finally:
+                os.dup2(saved, 1)
+                os.close(saved)
+            fd1.seek(0)
+            self.assertNotIn(b"plaintext-000", fd1.read())
         self.assertEqual(rc, 10)
         self.assertEqual(rows["locked"], ["fail", "does not decrypt (sops -d failed)"])
         self.assertEqual(rows["gh"], ["ok", "HTTP 200"])
         self.assertEqual(rows["app"][0], "skip")
         self.assertEqual(out.count("locked"), 2)  # the stored one and the on-demand one
         self.assertEqual(len(self.asked), 1)  # the locked one is not probed
-        self.assertNotIn("plaintext-000", out)
 
     def test_a_hung_sops_is_killed_with_its_children_and_named(self):
         pid = self.home / "helper.pid"
