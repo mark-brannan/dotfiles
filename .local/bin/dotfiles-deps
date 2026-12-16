@@ -1,0 +1,43 @@
+#!/bin/sh
+# dotfiles-deps — report which tools from the per-platform list are missing here.
+# POSIX sh. Read-only. The list: .config/dotfiles/deps.list (its header says the columns).
+# Usage: dotfiles-deps [--platform macos|linux] [--list FILE]
+# One line per missing tool; exit 1 if a required one is missing, else 0.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+LIST="$HERE/../../.config/dotfiles/deps.list"
+PLATFORM=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --platform) PLATFORM="${2:-}"; shift ;;
+    --list)     LIST="${2:-}"; shift ;;
+    *) echo "usage: dotfiles-deps [--platform macos|linux] [--list FILE]" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ -z "$PLATFORM" ]; then
+  case "$(uname -s)" in
+    Darwin) PLATFORM=macos ;;
+    Linux)  PLATFORM=linux ;;
+    *) echo "dotfiles-deps: unknown platform $(uname -s); pass --platform" >&2; exit 2 ;;
+  esac
+fi
+[ -r "$LIST" ] || { echo "dotfiles-deps: cannot read $LIST" >&2; exit 2; }
+
+rows=0; req_missing=0; opt_missing=0
+while read -r plat kind cmd pkg check; do
+  case "$plat" in ''|'#'*) continue ;; esac
+  [ "$plat" = "$PLATFORM" ] || continue
+  rows=$((rows + 1))
+  [ -n "$check" ] || check="command -v $cmd"
+  # stdin closed: a check must not eat the rest of the list
+  if sh -c "$check" >/dev/null 2>&1 </dev/null; then continue; fi
+  echo "missing: $cmd ($kind), package: $pkg"
+  if [ "$kind" = required ]; then req_missing=$((req_missing + 1)); else opt_missing=$((opt_missing + 1)); fi
+done < "$LIST"
+
+[ "$rows" -gt 0 ] || { echo "dotfiles-deps: no rows for platform $PLATFORM in $LIST" >&2; exit 2; }
+echo "$PLATFORM: $req_missing required and $opt_missing optional missing, of $rows listed"
+[ "$req_missing" -eq 0 ]
