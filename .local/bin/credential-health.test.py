@@ -72,6 +72,11 @@ class CredentialHealth(unittest.TestCase):
         self.assertEqual(rows["gh"], ["fail", "no response"])
         self.assertEqual(rows["gone"][0], "fail")
 
+    def test_a_host_that_decrypts_nothing_is_skipped(self):
+        (self.home / ".config" / "secrets").rmdir()
+        self.secret("gh")
+        self.assertEqual(self.run_job(), (0, "", {"gh": ["skip", "nothing decrypted on this host"]}))
+
     def test_unknown_and_on_demand_secrets_are_listed_not_probed(self):
         self.secret("printer", f"SOME_API_KEY={FAKE}\n")
         self.secret("hook", "SYMPHONY_DISCORD_ALARMING_WEBHOOK=https://evil.example/x\n")
