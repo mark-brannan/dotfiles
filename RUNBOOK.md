@@ -34,7 +34,7 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 ## Set up a new machine
 
 **1 — Tooling.** [.config/dotfiles/deps.list](.config/dotfiles/deps.list) is
-what each platform needs; a test keeps these lines matched to it. `tmux` is optional.
+what each platform needs. `tmux` is optional.
 
 ```zsh
 brew install yadm age sops jq gh flock coreutils bash tmux        # Apple Silicon Mac
@@ -101,7 +101,7 @@ yadm bootstrap      # idempotent; safe to re-run at any time
 **4 — Verify.** The bootstrap prints `==> bootstrap done`. Then:
 
 ```bash
-~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1)
+~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1). 32-bit Pi OS: sops stays missing
 ls -l ~/.config/secrets/          # one .env per tracked secrets/*.sops.env
 yadm status --short               # expect clean, or only files you know about
 sh ~/.local/bin/dotfiles-triage.sh | head -40   # read-only inventory vs policy
