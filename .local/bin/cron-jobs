@@ -140,11 +140,30 @@ def block_for(jobs, host):
     return lines
 
 
-def read_crontab():
+def crontab(arg, stdin=None):
+    """Run `crontab ARG` bounded by a timeout, so a crontab that blocks fails
+    loud instead of hanging whoever called install (the sync among them)."""
+    limit = int(os.environ.get("CRON_JOBS_CRONTAB_TIMEOUT", "30"))
     try:
-        r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+        r = subprocess.run(["crontab", arg], input=stdin, capture_output=True, text=True, timeout=limit)
     except FileNotFoundError:
         raise ListError("crontab: command not found")
+    except subprocess.TimeoutExpired:
+        raise ListError(f"crontab {arg} timed out after {limit}s{macos_hint()}")
+    return r
+
+
+def macos_hint():
+    # macOS denies crontab its temp file in /var/at/tmp unless the process
+    # that started it has Full Disk Access; crontab then stalls and fails.
+    if sys.platform != "darwin":
+        return ""
+    return ("; on macOS give the app that ran it (cron itself: /usr/sbin/cron, or the terminal)"
+            " Full Disk Access in System Settings > Privacy & Security")
+
+
+def read_crontab():
+    r = crontab("-l")
     if r.returncode != 0:
         # "no crontab for <user>" is an empty crontab, not an error
         if "no crontab" in r.stderr.lower():
@@ -214,9 +233,9 @@ def cmd_install(args):
     if new == old:
         say("crontab: unchanged")
     else:
-        r = subprocess.run(["crontab", "-"], input=new, text=True, capture_output=True)
+        r = crontab("-", new)
         if r.returncode != 0:
-            raise ListError(f"crontab - failed: {r.stderr.strip()}")
+            raise ListError(f"crontab - failed: {r.stderr.strip()}{macos_hint()}")
         if any(l.rstrip().endswith(OLD_SYNC_MARK) for l in old.splitlines()):
             say("crontab: removed the old dotfiles-sync line")
         n = sum(runs_here(j, host) for j in jobs)

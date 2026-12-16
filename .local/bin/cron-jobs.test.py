@@ -20,6 +20,8 @@ SCRIPT = Path(__file__).resolve().parent / "cron-jobs"
 
 CRONTAB = """#!/bin/sh
 f="$HOME/crontab.txt"
+[ "$1" = "${CRONTAB_HANG:-none}" ] && exec sleep 30
+[ "$1" = "${CRONTAB_FAIL:-none}" ] && { echo "crontab: tmp/tmp.1: Interrupted system call" >&2; exit 1; }
 case "$1" in
 -l) [ -f "$f" ] || { echo "no crontab for test" >&2; exit 1; }; cat "$f" ;;
 -) cat > "$f"; echo x >> "$HOME/crontab.writes" ;;
@@ -141,6 +143,23 @@ class Install(Base):
         self.assertFalse((unit_dir / "alpha.timer").exists())
         self.assertTrue((unit_dir / "alpha.service").exists())
         self.assertIn("disabled alpha.timer", r.stdout)
+
+    def test_a_blocked_crontab_times_out_loud(self):
+        for arg in ("-l", "-"):
+            with self.subTest(arg=arg):
+                start = time.monotonic()
+                r = self.jobs("install", CRONTAB_HANG=arg, CRON_JOBS_CRONTAB_TIMEOUT="1")
+                self.assertLess(time.monotonic() - start, 10)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(f"crontab {arg} timed out after 1s", r.stderr)
+                self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+                self.assertEqual(self.writes(), 0)
+
+    def test_a_failed_write_is_named(self):
+        r = self.jobs("install", CRONTAB_FAIL="-")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("crontab - failed: crontab: tmp/tmp.1: Interrupted system call", r.stderr)
+        self.assertEqual(len(r.stderr.strip().splitlines()), 1)
 
     def test_quiet_prints_nothing(self):
         r = self.jobs("install", "--quiet")
