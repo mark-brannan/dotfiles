@@ -42,3 +42,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261210t013230z
 - clone-ff: missing and not-a-clone are not needs-a-hand states; an absent clone is configuration Undo: drop missing/not-a-clone from FINE in clone-ff ([#602](https://github.com/mark-brannan/dotfiles/pull/602))
+
+### 20261216t195701z
+- cron-jobs crontab timeout defaults to 30 s Undo: set CRON_JOBS_CRONTAB_TIMEOUT or change the default in cron-jobs ([#612](https://github.com/mark-brannan/dotfiles/pull/612))
