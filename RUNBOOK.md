@@ -33,19 +33,18 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 
 ## Set up a new machine
 
-**1 — Tooling.** `tmux` is optional. Intel Macs skip brew (that path
-is unwritten); the checks still hold.
+**1 — Tooling.** [.config/dotfiles/deps.list](.config/dotfiles/deps.list) is
+what each platform needs; a test keeps these lines matched to it. `tmux` is optional.
 
 ```zsh
-# macOS, Apple Silicon
-brew install yadm age sops jq gh flock coreutils bash tmux
-command -v yadm age sops jq gh flock gtimeout   # all seven
+brew install yadm age sops jq gh flock coreutils bash tmux        # Apple Silicon Mac
+sudo port install yadm age sops jq gh flock coreutils bash tmux   # Intel Mac: MacPorts
+mkdir -p ~/.local/bin && ln -sf /opt/local/bin/bash ~/.local/bin/bash   # Intel Mac: bash 5 first
+command -v yadm age sops jq gh flock gtimeout   # either Mac: all seven
 bash -c 'mapfile -t x </dev/null' && echo ok    # bash 4+ first on PATH
-```
 
-```bash
 # Linux / WSL / Raspberry Pi OS
-sudo apt-get install -y yadm age jq gh curl tmux earlyoom
+sudo apt-get update && sudo apt-get install -y yadm age jq gh curl util-linux coreutils tmux earlyoom
 ```
 
 sops has no apt package; install the checksummed release binary (amd64 or
@@ -59,7 +58,7 @@ curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/$B"
 curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/sops-$V.checksums.txt"
 sha256sum --check --ignore-missing "sops-$V.checksums.txt"   # must print: <binary>: OK
 sudo install -m 0755 "$B" /usr/local/bin/sops
-command -v yadm age sops jq gh      # all five, before continuing
+command -v yadm age sops jq gh flock timeout   # all seven, before continuing
 ```
 
 Claude Code on Linux comes from Anthropic's signed apt repo; check the key:
@@ -102,6 +101,7 @@ yadm bootstrap      # idempotent; safe to re-run at any time
 **4 — Verify.** The bootstrap prints `==> bootstrap done`. Then:
 
 ```bash
+~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1)
 ls -l ~/.config/secrets/          # one .env per tracked secrets/*.sops.env
 yadm status --short               # expect clean, or only files you know about
 sh ~/.local/bin/dotfiles-triage.sh | head -40   # read-only inventory vs policy
