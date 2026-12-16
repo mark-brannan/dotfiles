@@ -246,6 +246,34 @@ def cap_log(path):
     os.replace(tmp, path)
 
 
+def job_secrets(env, say):
+    """Give every job the age key location and, where sops can decrypt it, a
+    GH_TOKEN (so gh and `gh auth git-credential` are authenticated). Decrypts
+    into memory, never a file; a failure is logged, never fatal."""
+    key = home() / ".config" / "sops" / "age" / "keys.txt"
+    secret = home() / "secrets" / "github-token.sops.env"
+    if not key.is_file():
+        return
+    env["SOPS_AGE_KEY_FILE"] = str(key)
+    if "GH_TOKEN" in env or not secret.is_file():
+        return
+    try:
+        r = subprocess.run(["sops", "-d", str(secret)], capture_output=True, text=True,
+                           timeout=20, env=env)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        say(f"note: no GH_TOKEN, sops did not run: {type(e).__name__}\n")
+        return
+    if r.returncode != 0:
+        say("note: no GH_TOKEN, sops could not decrypt secrets/github-token.sops.env\n")
+        return
+    for line in r.stdout.splitlines():
+        k, _, v = line.partition("=")
+        if k == "GITHUB_PERSONAL_ACCESS_TOKEN" and v:
+            env["GH_TOKEN"] = v
+            return
+    say("note: no GH_TOKEN, GITHUB_PERSONAL_ACCESS_TOKEN not in github-token.sops.env\n")
+
+
 def cmd_run(args):
     if len(args) != 1:
         print("usage: cron-jobs run NAME", file=sys.stderr)
@@ -278,6 +306,7 @@ def cmd_run(args):
         out.write(f"=== {started} {name}\n".encode())
         for prob in problems:
             out.write(f"note: skipped a bad line in the list: {prob}\n".encode())
+        job_secrets(env, lambda m: out.write(m.encode()))
         out.flush()
         p = subprocess.Popen(["sh", "-c", job["command"]], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=subprocess.STDOUT, env=env, cwd=h, start_new_session=True)

@@ -16,3 +16,12 @@ else
 fi
 
 export GITHUB_USERNAME=mark-brannan
+
+# sops looks in ~/Library/Application Support/sops/age on macOS, where the key is not.
+export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
+
+# MacPorts (sops, age): non-interactive shells, such as ssh host 'cmd', read only this file.
+for d in /opt/local/bin /opt/local/sbin; do
+    [ -d "$d" ] && case ":$PATH:" in *":$d:"*) ;; *) PATH="$PATH:$d" ;; esac
+done
+export PATH

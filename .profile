@@ -61,3 +61,6 @@ if [ "$(uname -s)" = "Darwin" ]; then
     [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
     [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 fi
+
+# sops looks in ~/Library/Application Support/sops/age on macOS, where the key is not.
+export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"

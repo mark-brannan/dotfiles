@@ -162,6 +162,34 @@ class Run(Base):
         self.assertEqual((last["name"], last["exit"], last["timed_out"]), ("hi", 3, False))
         self.assertTrue(last["started"] <= last["ended"])
 
+    def sops_setup(self, stub):
+        (self.home / ".config/sops/age").mkdir(parents=True)
+        (self.home / ".config/sops/age/keys.txt").write_text("k\n")
+        (self.home / "secrets").mkdir()
+        (self.home / "secrets/github-token.sops.env").write_text("x\n")
+        b = self.home / ".local/bin"
+        b.mkdir(parents=True)
+        (b / "sops").write_text(stub)
+        (b / "sops").chmod(0o755)
+        self.write_list('t 1m * * * * *  echo "key=$SOPS_AGE_KEY_FILE"; [ -n "$GH_TOKEN" ] && echo tok-set\n')
+
+    def test_job_gets_age_key_and_gh_token(self):
+        self.sops_setup('#!/bin/sh\necho OTHER=1\necho GITHUB_PERSONAL_ACCESS_TOKEN=s3cret\n')
+        self.jobs("run", "t")
+        log = self.state("t.log").read_text()
+        self.assertIn(f"key={self.home}/.config/sops/age/keys.txt\ntok-set\n", log)
+        self.assertNotIn("s3cret", log)
+
+    def test_failed_decrypt_is_logged_and_job_still_runs(self):
+        self.sops_setup('#!/bin/sh\necho s3cret >&2\nexit 1\n')
+        r = self.jobs("run", "t")
+        log = self.state("t.log").read_text()
+        self.assertIn("note: no GH_TOKEN", log)
+        self.assertIn("key=", log)
+        self.assertNotIn("tok-set", log)
+        self.assertNotIn("s3cret", log)
+        self.assertEqual(r.returncode, 1)  # the job's own `[ -n ]` result
+
     def test_tilde_and_path(self):
         self.write_list("hi 1m * * * * *  echo ~; echo $PATH\n")
         self.jobs("run", "hi")
