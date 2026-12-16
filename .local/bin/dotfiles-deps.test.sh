@@ -49,13 +49,16 @@ done
 bad_rows=$(awk '$1!~/^#/ && NF>0 && !(($1=="macos"||$1=="linux") && ($2=="required"||$2=="optional") && NF>=4)' "$HERE/../../.config/dotfiles/deps.list")
 [ -z "$bad_rows" ] && ok || bad "every shipped row is platform, kind, command, package" "$bad_rows"
 
-# RUNBOOK step 1 installs exactly the list's packages, per package manager
-R="$HERE/../../RUNBOOK.md"; L="$HERE/../../.config/dotfiles/deps.list"
+# RUNBOOK step 1 and README's Mac section install exactly the list's packages,
+# per package manager. The first matching line in each file is the one checked.
+R="$HERE/../../RUNBOOK.md"; M="$HERE/../../README.md"; L="$HERE/../../.config/dotfiles/deps.list"
 pkgs()    { awk -v p="$1" '$1==p && $4!="-" {print $4}' "$L" | sort -u | tr '\n' ' '; }
-runbook() { grep -o "$1[^#]*" "$R" | head -1 | sed "s/^$1//" | tr ' ' '\n' | grep . | sort -u | tr '\n' ' '; }
-eq "$(runbook 'brew install ')"        "$(pkgs macos)" "RUNBOOK brew line matches the list"
-eq "$(runbook 'sudo port install ')"   "$(pkgs macos)" "RUNBOOK MacPorts line matches the list"
-eq "$(runbook 'apt-get install -y ')"  "$(pkgs linux)" "RUNBOOK apt line matches the list"
+line()    { grep -o "$2[^#]*" "$1" | head -1 | sed "s/^$2//" | tr ' ' '\n' | grep . | sort -u | tr '\n' ' '; }
+eq "$(line "$R" 'brew install ')"        "$(pkgs macos)" "RUNBOOK brew line matches the list"
+eq "$(line "$R" 'sudo port install ')"   "$(pkgs macos)" "RUNBOOK MacPorts line matches the list"
+eq "$(line "$R" 'apt-get install -y ')"  "$(pkgs linux)" "RUNBOOK apt line matches the list"
+eq "$(line "$M" 'brew install ')"        "$(pkgs macos)" "README brew line matches the list"
+eq "$(line "$M" 'sudo port install ')"   "$(pkgs macos)" "README MacPorts line matches the list"
 
 echo "dotfiles-deps tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

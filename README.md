@@ -13,12 +13,87 @@ That's it. `.config/yadm/bootstrap` also runs automatically right after
 
 Two things it needs that git can't give you:
 
-* **`yadm`, `sops` and `age` on `PATH`.** `apt-get install yadm age` /
-  `brew install yadm age sops`; sops on Linux is a
-  [release binary](https://github.com/getsops/sops/releases).
+* **The tools in [`deps.list`](.config/dotfiles/deps.list) on `PATH`.** A Mac
+  is below; Linux, WSL and Pi are [RUNBOOK step 1](RUNBOOK.md#set-up-a-new-machine).
 * **The machine's age key at `~/.config/sops/age/keys.txt`**, restored
   out-of-band from a password manager. It is never tracked here. Without it
   everything still installs — only the secrets stay ciphertext.
+
+### A Mac, before the clone
+
+`uname -m` picks the path: `arm64` is Apple Silicon and uses Homebrew;
+`x86_64` is Intel and uses MacPorts. Never install both.
+
+**Apple Silicon:**
+
+```zsh
+xcode-select --install
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+eval "$(/opt/homebrew/bin/brew shellenv)"   # this shell only
+brew install yadm age sops jq gh flock coreutils bash tmux
+brew install --cask claude-code
+```
+
+Ignore the installer's advice to add that `eval` to `~/.zprofile`. The
+tracked `.zprofile` already does it, and a local copy collides with the clone.
+
+**Intel:** run `xcode-select --install`, then the MacPorts `.pkg` for your
+macOS from [macports.org](https://www.macports.org/install.php). In a new
+terminal:
+
+```zsh
+sudo port install yadm age sops jq gh flock coreutils bash tmux
+sudo port install claude-code    # needs macOS 13 or later
+mkdir -p ~/.local/bin && ln -sf /opt/local/bin/bash ~/.local/bin/bash
+```
+
+The symlink matters: the tracked shell files put MacPorts last on `PATH`, so
+without it macOS's bash 3.2 wins and the scripts that need bash 4 break.
+
+**Then, on either:**
+
+```zsh
+command -v yadm age sops jq gh flock gtimeout claude   # eight paths
+gh auth login            # GitHub.com, SSH, yes to a new key, log in with a browser
+ssh -T git@github.com    # "Hi <user>! You've successfully authenticated"
+mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
+pbpaste > ~/.config/sops/age/keys.txt   # copy the key from the password manager first
+chmod 600 ~/.config/sops/age/keys.txt
+age-keygen -y ~/.config/sops/age/keys.txt   # must print the recipient in .sops.yaml
+```
+
+A truncated paste fails that last check and nothing else: skip it and the
+secrets just stay ciphertext.
+
+### A Mac, after the clone
+
+If `yadm clone` says local files "have been left unmodified", a file such as
+the installer's `~/.zprofile` was there first. Keep anything you want from it,
+then take the tracked copy:
+
+```zsh
+yadm status --short             # M marks each one
+yadm checkout -- ~/.zprofile    # per file
+```
+
+Open a new terminal, then:
+
+```zsh
+~/.local/bin/dotfiles-deps                     # exit 0; "missing:" names what to install
+bash -c 'mapfile -t x </dev/null' && echo ok   # bash 4+ first on PATH
+ls ~/.config/secrets/                          # one .env per secrets/*.sops.env
+dotfiles-claude-clone.sh move                  # ~/.claude becomes a clone of the claude repo
+dotfiles-claude-clone.sh check                 # exit 0, "source: clone of", "hooks: ok"
+claude                                         # log in, then quit
+claude plugin list                             # languette@languette, enabled
+```
+
+If languette isn't listed: `claude plugin install languette@languette`.
+
+After the next five-minute mark, `~/.local/bin/cron-jobs status` shows every
+row exit 0. If `crontab` times out or is refused instead, give your terminal
+and `/usr/sbin/cron` Full Disk Access (System Settings › Privacy & Security),
+then run `~/.local/bin/cron-jobs install`.
 
 `dotsync` (alias, defined in `.bashrc` and `.zsh_aliases`) is the whole
 day-to-day routine:
