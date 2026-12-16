@@ -63,3 +63,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261216t224536z
 - credential-health decrypts on-demand secrets too, as A was built on claude#637 Undo: skip on-demand paths in undecryptable() ([#620](https://github.com/mark-brannan/dotfiles/pull/620))
+
+### 20261216t224541z
+- sops missing on a host with decrypted secrets fails every row Undo: make OSError a skip ([#620](https://github.com/mark-brannan/dotfiles/pull/620))
