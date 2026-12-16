@@ -66,3 +66,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261216t224541z
 - sops missing on a host with decrypted secrets fails every row Undo: make OSError a skip ([#620](https://github.com/mark-brannan/dotfiles/pull/620))
+
+### 20261216t224546z
+- SOPS_AGE_KEY_FILE defaults to ~/.config/sops/age/keys.txt under cron Undo: drop the setdefault ([#620](https://github.com/mark-brannan/dotfiles/pull/620))
