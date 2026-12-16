@@ -20,7 +20,8 @@
 .claude.json.backup*
 .claude/.credentials.json
 .claude/backups/
-.ssh/
+.ssh/*
+!.ssh/config
 .gnupg/
 .aws/
 .azure/
