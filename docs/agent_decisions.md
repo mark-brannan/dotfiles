@@ -54,3 +54,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261216t205932z
 - Intel Mac via MacPorts per the review thread; bash 5 via a link in ~/.local/bin; held until run on that Mac Said: https://github.com/mark-brannan/dotfiles/pull/607#discussion_r4952727291 ([#617](https://github.com/mark-brannan/dotfiles/pull/617))
+
+### 20261216t213644z
+- Tool files land off main with RUNBOOK checks conditional, instead of reverting the #607 merge on #617 Undo: drop the if once dotfiles#617 is on main ([#618](https://github.com/mark-brannan/dotfiles/pull/618))
