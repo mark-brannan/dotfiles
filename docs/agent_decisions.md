@@ -57,3 +57,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261216t213644z
 - Tool files land off main with RUNBOOK checks conditional, instead of reverting the #607 merge on #617 Undo: drop the if once dotfiles#617 is on main ([#618](https://github.com/mark-brannan/dotfiles/pull/618))
+
+### 20261216t215539z
+- credential-health: any non-2xx or no response counts as failed credential-health: daily at 07:10 on every host credential-health: the Discord webhook is probed with a GET ([#619](https://github.com/mark-brannan/dotfiles/pull/619))
