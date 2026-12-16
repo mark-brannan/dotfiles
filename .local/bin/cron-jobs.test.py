@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import tempfile
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -21,7 +22,7 @@ SCRIPT = Path(__file__).resolve().parent / "cron-jobs"
 CRONTAB = """#!/bin/sh
 f="$HOME/crontab.txt"
 [ "$1" = "${CRONTAB_HANG:-none}" ] && exec sleep 30
-[ "$1" = "${CRONTAB_FAIL:-none}" ] && { echo "crontab: tmp/tmp.1: Interrupted system call" >&2; exit 1; }
+[ "$1" = "${CRONTAB_FAIL:-none}" ] && { echo "${CRONTAB_MSG:-crontab: tmp/tmp.1: Interrupted system call}" >&2; exit 1; }
 case "$1" in
 -l) [ -f "$f" ] || { echo "no crontab for test" >&2; exit 1; }; cat "$f" ;;
 -) cat > "$f"; echo x >> "$HOME/crontab.writes" ;;
@@ -160,6 +161,17 @@ class Install(Base):
         self.assertEqual(r.returncode, 1)
         self.assertIn("crontab - failed: crontab: tmp/tmp.1: Interrupted system call", r.stderr)
         self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+
+    def test_a_rejected_crontab_gets_no_permission_hint(self):
+        r = self.jobs("install", CRONTAB_FAIL="-", CRONTAB_MSG="crontab: errors in crontab file, can't install")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("errors in crontab file", r.stderr)
+        self.assertNotIn("Full Disk Access", r.stderr)
+
+    @unittest.skipUnless(sys.platform == "darwin", "the hint is macOS only")
+    def test_the_measured_denial_gets_the_hint(self):
+        r = self.jobs("install", CRONTAB_FAIL="-")
+        self.assertIn("Full Disk Access", r.stderr)
 
     def test_quiet_prints_nothing(self):
         r = self.jobs("install", "--quiet")

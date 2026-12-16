@@ -153,10 +153,12 @@ def crontab(arg, stdin=None):
     return r
 
 
-def macos_hint():
+def macos_hint(stderr=None):
     # macOS denies crontab its temp file in /var/at/tmp unless the process
     # that started it has Full Disk Access; crontab then stalls and fails.
-    if sys.platform != "darwin":
+    # No stderr (the timeout path) is the same stall; a crontab rejected for
+    # its content has other stderr and gets no hint.
+    if sys.platform != "darwin" or (stderr is not None and "Interrupted system call" not in stderr):
         return ""
     return ("; on macOS give the app that ran it (cron itself: /usr/sbin/cron, or the terminal)"
             " Full Disk Access in System Settings > Privacy & Security")
@@ -235,7 +237,7 @@ def cmd_install(args):
     else:
         r = crontab("-", new)
         if r.returncode != 0:
-            raise ListError(f"crontab - failed: {r.stderr.strip()}{macos_hint()}")
+            raise ListError(f"crontab - failed: {r.stderr.strip()}{macos_hint(r.stderr)}")
         if any(l.rstrip().endswith(OLD_SYNC_MARK) for l in old.splitlines()):
             say("crontab: removed the old dotfiles-sync line")
         n = sum(runs_here(j, host) for j in jobs)
