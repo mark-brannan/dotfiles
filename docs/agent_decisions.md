@@ -48,3 +48,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261216t202046z
 - dotfiles tracks ~/.ssh/config alone; keys, known_hosts and config.local stay ignored Undo: restore .ssh/ in .gitignore ([#614](https://github.com/mark-brannan/dotfiles/pull/614))
+
+### 20261216t205908z
+- RUNBOOK install lines spelled out, matched to deps.list by test, not curl|awk ([#617](https://github.com/mark-brannan/dotfiles/pull/617))
