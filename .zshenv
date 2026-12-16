@@ -16,3 +16,16 @@ else
 fi
 
 export GITHUB_USERNAME=mark-brannan
+
+# sops on macOS looks in ~/Library/Application Support, not ~/.config, so a bare
+# `sops -d` fails to find the age identity that bootstrap installs here.
+if [ -f "$HOME/.config/sops/age/keys.txt" ]; then
+    export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
+fi
+
+# MacPorts (sops, age): a non-interactive shell, such as `ssh host 'cmd'`,
+# reads only this file, so the PATH entry lives here rather than in .zprofile.
+for d in /opt/local/bin /opt/local/sbin; do
+    [ -d "$d" ] && case ":$PATH:" in *":$d:"*) ;; *) PATH="$PATH:$d" ;; esac
+done
+export PATH
