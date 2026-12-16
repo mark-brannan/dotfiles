@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tests for credential-health. Run: python3 .local/bin/credential-health.test.py
 
-Fake secrets in a scratch HOME and a fake HTTP status; no network. Cost per
-push: about a second (one RSA key is generated).
+Fake secrets in a scratch HOME, a fake `sops` and a fake HTTP status; no
+network. Cost per push: about two seconds (one RSA key is generated, and one
+test waits out a hung sops).
 """
 import base64
 import contextlib
@@ -11,6 +12,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
@@ -32,9 +34,15 @@ class CredentialHealth(unittest.TestCase):
         (self.home / "secrets" / "on-demand").mkdir(parents=True)
         (self.home / ".config" / "secrets").mkdir(parents=True)
         self.asked = []
-        old = os.environ["HOME"]
-        os.environ["HOME"] = str(self.home)
-        self.addCleanup(os.environ.__setitem__, "HOME", old)
+        for k, v in (("HOME", str(self.home)), ("PATH", f"{self.home / 'bin'}:{os.environ['PATH']}")):
+            self.addCleanup(os.environ.__setitem__, k, os.environ[k])
+            os.environ[k] = v
+        self.sops("#!/bin/sh\necho plaintext-000\n")
+
+    def sops(self, script):
+        (self.home / "bin").mkdir(exist_ok=True)
+        (self.home / "bin" / "sops").write_text(script)
+        (self.home / "bin" / "sops").chmod(0o755)
 
     def secret(self, name, text=None):
         (self.home / "secrets" / f"{name}.sops.env").write_text("x=ENC[fake]\n")
@@ -74,8 +82,45 @@ class CredentialHealth(unittest.TestCase):
 
     def test_a_host_that_decrypts_nothing_is_skipped(self):
         (self.home / ".config" / "secrets").rmdir()
+        self.sops("#!/bin/sh\nexit 1\n")  # never run: this host holds no secrets
         self.secret("gh")
         self.assertEqual(self.run_job(), (0, "", {"gh": ["skip", "nothing decrypted on this host"]}))
+
+    def test_undecryptable_secrets_fail_on_demand_included(self):
+        self.sops('#!/bin/sh\necho plaintext-000\ncase "$2" in */locked.sops.env) exit 1;; esac\n')
+        self.secret("gh", f"GITHUB_PERSONAL_ACCESS_TOKEN={FAKE}\n")
+        self.secret("locked", f"GITHUB_PERSONAL_ACCESS_TOKEN={FAKE}\n")
+        (self.home / "secrets/on-demand/locked.sops.env").write_text("x=ENC[fake]\n")
+        (self.home / "secrets/on-demand/app.sops.env").write_text("x=ENC[fake]\n")
+        rc, out, rows = self.run_job()
+        self.assertEqual(rc, 10)
+        self.assertEqual(rows["locked"], ["fail", "does not decrypt (sops -d failed)"])
+        self.assertEqual(rows["gh"], ["ok", "HTTP 200"])
+        self.assertEqual(rows["app"][0], "skip")
+        self.assertEqual(out.count("locked"), 2)  # the stored one and the on-demand one
+        self.assertEqual(len(self.asked), 1)  # the locked one is not probed
+        self.assertNotIn("plaintext-000", out)
+
+    def test_a_hung_sops_is_killed_with_its_children_and_named(self):
+        pid = self.home / "helper.pid"
+        self.sops(f"#!/bin/sh\nsleep 60 &\necho $! > {pid}\nwait\n")
+        self.secret("gh", f"GITHUB_PERSONAL_ACCESS_TOKEN={FAKE}\n")
+        ch.TIMEOUT, old = 1, ch.TIMEOUT
+        self.addCleanup(setattr, ch, "TIMEOUT", old)
+        t = time.monotonic()
+        rc, _, rows = self.run_job()
+        self.assertLess(time.monotonic() - t, 5)
+        self.assertEqual((rc, rows["gh"]), (10, ["fail", "sops -d still running after 1 s"]))
+        time.sleep(0.2)  # for the orphaned helper to be reaped
+        st = subprocess.run(["ps", "-o", "stat=", "-p", pid.read_text().strip()],
+                            capture_output=True, text=True).stdout.strip()
+        self.assertTrue(st == "" or st.startswith("Z"), st)  # gone, or a zombie nothing reaps
+
+    def test_no_sops_fails_each_secret(self):
+        (self.home / "bin" / "sops").unlink()
+        os.environ["PATH"] = str(self.home / "bin")
+        self.secret("gh", f"GITHUB_PERSONAL_ACCESS_TOKEN={FAKE}\n")
+        self.assertEqual(self.run_job()[2], {"gh": ["fail", "cannot run sops"]})
 
     def test_unknown_and_on_demand_secrets_are_listed_not_probed(self):
         self.secret("printer", f"SOME_API_KEY={FAKE}\n")
