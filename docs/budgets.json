@@ -14,6 +14,9 @@
       "A dev server in WSL2 is unreachable from any other device"
     ]
   },
+  "delta": {
+    "max_words": 70
+  },
   "narration": {
     "grandfathered": [
       {
