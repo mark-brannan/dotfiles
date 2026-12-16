@@ -60,3 +60,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261216t215539z
 - credential-health: any non-2xx or no response counts as failed credential-health: daily at 07:10 on every host credential-health: the Discord webhook is probed with a GET ([#619](https://github.com/mark-brannan/dotfiles/pull/619))
+
+### 20261216t224536z
+- credential-health decrypts on-demand secrets too, as A was built on claude#637 Undo: skip on-demand paths in undecryptable() ([#620](https://github.com/mark-brannan/dotfiles/pull/620))
