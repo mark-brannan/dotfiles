@@ -20,7 +20,7 @@ input-telemetry-export  2m             */5 * * * *    ~/.claude/bin/input-teleme
 # clone-ff: one GraphQL query a minute (~2 s), a fetch only for a clone whose origin moved.
 clone-ff           45s                 * * * * *      ~/.local/bin/clone-ff
 # credential-health: a `sops -d` of every stored secret (15 s for all) and one GET per credential, status only; exits 10 naming each that failed (each GET bounded at 15 s).
-credential-health  2m                  10 7 * * *     ~/.local/bin/credential-health
+credential-health  2m                  10 * * * *     ~/.local/bin/credential-health
 # mem-sample: one JSON line a minute (~0.03 s, ~14 MB peak) of memory, pressure and the largest processes.
 mem-sample         10s                 * * * * *      ~/.local/bin/mem-sample
 joplin-git-bridge  2m  host=NucBoxK12  */5 * * * *    ~/.local/bin/joplin-git-bridge
