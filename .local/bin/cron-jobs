@@ -53,6 +53,29 @@ def state_dir():
     return home() / ".local" / "state" / "jobs"
 
 
+# Where a job's GH_TOKEN comes from: (file under ~/.config/secrets, key in it). Jobs
+# not named take the default; state-push pushes to the state repo, so it takes the
+# token made for that.
+DEFAULT_TOKEN = ("github-token.env", "GITHUB_PERSONAL_ACCESS_TOKEN")
+JOB_TOKENS = {"state-push": ("SCRATCH_PUSH_TOKEN.env", "SCRATCH_PUSH_TOKEN")}
+
+
+def job_gh_token(name):
+    """GH_TOKEN for a job, read from its decrypted secret: cron cannot read gh's own
+    login, which sits in the macOS keychain. None when the secret is absent (the job
+    then runs as before)."""
+    fname, key = JOB_TOKENS.get(name, DEFAULT_TOKEN)
+    try:
+        text = (home() / ".config" / "secrets" / fname).read_text()
+    except OSError:
+        return None
+    for line in text.splitlines():
+        k, sep, value = line.strip().partition("=")
+        if sep and k.removeprefix("export ").strip() == key:
+            return value.strip().strip("'\"") or None
+    return None
+
+
 def parse(text, where="~/.config/jobs", strict=True):
     """Return (jobs, problems). Strict raises on the first bad line; lenient
     skips it, so one bad line never stops the other jobs (the sync among them)."""
@@ -140,11 +163,32 @@ def block_for(jobs, host):
     return lines
 
 
-def read_crontab():
+def crontab(arg, stdin=None):
+    """Run `crontab ARG` bounded by a timeout, so a crontab that blocks fails
+    loud instead of hanging whoever called install (the sync among them)."""
+    limit = int(os.environ.get("CRON_JOBS_CRONTAB_TIMEOUT", "30"))
     try:
-        r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+        r = subprocess.run(["crontab", arg], input=stdin, capture_output=True, text=True, timeout=limit)
     except FileNotFoundError:
         raise ListError("crontab: command not found")
+    except subprocess.TimeoutExpired:
+        raise ListError(f"crontab {arg} timed out after {limit}s{macos_hint()}")
+    return r
+
+
+def macos_hint(stderr=None):
+    # macOS denies crontab its temp file in /var/at/tmp unless the process
+    # that started it has Full Disk Access; crontab then stalls and fails.
+    # No stderr (the timeout path) is the same stall; a crontab rejected for
+    # its content has other stderr and gets no hint.
+    if sys.platform != "darwin" or (stderr is not None and "Interrupted system call" not in stderr):
+        return ""
+    return ("; on macOS give the app that ran it (cron itself: /usr/sbin/cron, or the terminal)"
+            " Full Disk Access in System Settings > Privacy & Security")
+
+
+def read_crontab():
+    r = crontab("-l")
     if r.returncode != 0:
         # "no crontab for <user>" is an empty crontab, not an error
         if "no crontab" in r.stderr.lower():
@@ -214,9 +258,9 @@ def cmd_install(args):
     if new == old:
         say("crontab: unchanged")
     else:
-        r = subprocess.run(["crontab", "-"], input=new, text=True, capture_output=True)
+        r = crontab("-", new)
         if r.returncode != 0:
-            raise ListError(f"crontab - failed: {r.stderr.strip()}")
+            raise ListError(f"crontab - failed: {r.stderr.strip()}{macos_hint(r.stderr)}")
         if any(l.rstrip().endswith(OLD_SYNC_MARK) for l in old.splitlines()):
             say("crontab: removed the old dotfiles-sync line")
         n = sum(runs_here(j, host) for j in jobs)
@@ -271,6 +315,10 @@ def cmd_run(args):
     env = dict(os.environ)
     h = str(home())
     env["PATH"] = f"{h}/.claude/bin:{h}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/opt/local/bin"
+    if not env.get("GH_TOKEN"):
+        token = job_gh_token(name)
+        if token:
+            env["GH_TOKEN"] = token
     started = now_iso()
     t0 = time.monotonic()
     timed_out = False

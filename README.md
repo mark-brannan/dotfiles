@@ -77,6 +77,15 @@ Its runbook is [RUNBOOK.md there](https://github.com/mark-brannan/claude/blob/ma
   `~/.config/secrets/*.env` at startup. A secret no shell should carry, like a
   signing key, lives in `secrets/on-demand/` instead: bootstrap never decrypts
   it, and the one script that needs it runs `sops -d` in memory.
+  Uncommitted ciphertext reaches no other machine.
+* **Some credentials stay outside sops**, made per machine or by logging in:
+
+  | Credential | Where | How a machine gets one |
+  |---|---|---|
+  | The age key | `~/.config/sops/age/keys.txt` | restored by hand ([RUNBOOK](RUNBOOK.md)) |
+  | SSH keys and host entries | `~/.ssh/id_*`, `~/.ssh/config` | made on the machine |
+  | CLI logins (gh, interactive Claude, Codex, Gemini, Bitwarden, npm) | each tool's own file | the tool's login command |
+  | Cloud and service keys outside the secrets list | wherever the tool keeps them | unsorted; `dotfiles-triage.sh` lists them |
 * **Tool config that a tool rewrites lives outside git.** `~/.npmrc` is the case
   in point: npm overwrites it with an auth token on every login, so the settings
   live in `.profile`/`.zshenv` as `NPM_CONFIG_*` and the file itself is ignored.
