@@ -12,6 +12,7 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 
 **Machines**
 - [Set up a new machine](#set-up-a-new-machine)
+- [Set up a Mac](#set-up-a-mac)
 - [Prune old local branches](#prune-old-local-branches)
 - [Move ~/.claude to its own clone](#move-claude-to-its-own-clone)
 - [Check ~/.claude](#check-claude)
@@ -34,16 +35,9 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 ## Set up a new machine
 
 **1 — Tooling.** [.config/dotfiles/deps.list](.config/dotfiles/deps.list) is
-what each platform needs. `tmux` is optional.
+what each platform needs. `tmux` is optional. Mac: [Set up a Mac](#set-up-a-mac).
 
-```zsh
-brew install yadm age sops jq gh flock coreutils bash tmux        # Apple Silicon Mac
-sudo port install yadm age sops jq gh flock coreutils bash tmux   # Intel Mac: MacPorts
-mkdir -p ~/.local/bin && ln -sf /opt/local/bin/bash ~/.local/bin/bash   # Intel Mac: bash 5 first
-command -v yadm age sops jq gh flock gtimeout   # either Mac: all seven
-bash -c 'mapfile -t x </dev/null' && echo ok    # bash 4+ first on PATH
-
-# Linux / WSL / Raspberry Pi OS
+```bash
 sudo apt-get update && sudo apt-get install -y yadm age jq gh curl util-linux coreutils tmux earlyoom
 ```
 
@@ -133,6 +127,58 @@ Verify, after the next five-minute mark:
 
 `skipped:` names what to fix; a job's output is in `~/.local/state/jobs/<name>.log`.
 No runs at all: on WSL, `systemctl is-active cron`.
+
+## Set up a Mac
+
+`uname -m`: `arm64` uses Homebrew, `x86_64` MacPorts. Never both.
+
+**Apple Silicon:**
+
+```zsh
+xcode-select --install
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+eval "$(/opt/homebrew/bin/brew shellenv)"   # this shell only: stay in it until the clone
+brew install yadm age sops jq gh flock coreutils bash tmux
+brew install --cask claude-code
+```
+
+Skip the installer's `~/.zprofile` advice: it collides with the tracked file.
+
+**Intel:** `xcode-select --install`, the [MacPorts](https://www.macports.org/install.php) `.pkg`, a new terminal:
+
+```zsh
+sudo port install yadm age sops jq gh flock coreutils bash tmux
+sudo port install claude-code    # macOS 13+
+mkdir -p ~/.local/bin && ln -sf /opt/local/bin/bash ~/.local/bin/bash
+```
+
+The symlink puts bash 5 ahead of macOS's 3.2.
+
+**Either:**
+
+```zsh
+command -v yadm age sops jq gh flock gtimeout claude   # eight paths
+gh auth login            # SSH; let it make a key
+ssh -T git@github.com    # "Hi <user>!"
+```
+
+Then [steps 2–3](#set-up-a-new-machine). If `yadm clone` left files "unmodified":
+
+```zsh
+yadm status --short             # M: each one
+yadm checkout -- ~/.zprofile    # per file
+```
+
+New terminal; step 4, [the ~/.claude move](#move-claude-to-its-own-clone), then:
+
+```zsh
+bash -c 'mapfile -t x </dev/null' && echo ok   # bash 4+ first on PATH
+claude                                         # log in, then quit
+claude plugin list                             # languette@languette, enabled
+```
+
+No languette: `claude plugin install languette@languette`. A hung `crontab`: give the
+terminal and `/usr/sbin/cron` Full Disk Access, then `cron-jobs install`.
 
 ## Prune old local branches
 

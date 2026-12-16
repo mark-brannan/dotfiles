@@ -13,9 +13,8 @@ That's it. `.config/yadm/bootstrap` also runs automatically right after
 
 Two things it needs that git can't give you:
 
-* **`yadm`, `sops` and `age` on `PATH`.** `apt-get install yadm age` /
-  `brew install yadm age sops`; sops on Linux is a
-  [release binary](https://github.com/getsops/sops/releases).
+* **The tools in [`deps.list`](.config/dotfiles/deps.list).** RUNBOOK installs
+  them: [Mac](RUNBOOK.md#set-up-a-mac), [Linux](RUNBOOK.md#set-up-a-new-machine).
 * **The machine's age key at `~/.config/sops/age/keys.txt`**, restored
   out-of-band from a password manager. It is never tracked here. Without it
   everything still installs — only the secrets stay ciphertext.
