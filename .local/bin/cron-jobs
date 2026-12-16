@@ -53,6 +53,29 @@ def state_dir():
     return home() / ".local" / "state" / "jobs"
 
 
+# Where a job's GH_TOKEN comes from: (file under ~/.config/secrets, key in it). Jobs
+# not named take the default; state-push pushes to the state repo, so it takes the
+# token made for that.
+DEFAULT_TOKEN = ("github-token.env", "GITHUB_PERSONAL_ACCESS_TOKEN")
+JOB_TOKENS = {"state-push": ("SCRATCH_PUSH_TOKEN.env", "SCRATCH_PUSH_TOKEN")}
+
+
+def job_gh_token(name):
+    """GH_TOKEN for a job, read from its decrypted secret: cron cannot read gh's own
+    login, which sits in the macOS keychain. None when the secret is absent (the job
+    then runs as before)."""
+    fname, key = JOB_TOKENS.get(name, DEFAULT_TOKEN)
+    try:
+        text = (home() / ".config" / "secrets" / fname).read_text()
+    except OSError:
+        return None
+    for line in text.splitlines():
+        k, sep, value = line.strip().partition("=")
+        if sep and k.removeprefix("export ").strip() == key:
+            return value.strip().strip("'\"") or None
+    return None
+
+
 def parse(text, where="~/.config/jobs", strict=True):
     """Return (jobs, problems). Strict raises on the first bad line; lenient
     skips it, so one bad line never stops the other jobs (the sync among them)."""
@@ -292,6 +315,10 @@ def cmd_run(args):
     env = dict(os.environ)
     h = str(home())
     env["PATH"] = f"{h}/.claude/bin:{h}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/opt/local/bin"
+    if not env.get("GH_TOKEN"):
+        token = job_gh_token(name)
+        if token:
+            env["GH_TOKEN"] = token
     started = now_iso()
     t0 = time.monotonic()
     timed_out = False
