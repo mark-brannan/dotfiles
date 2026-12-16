@@ -84,7 +84,7 @@ Its runbook is [RUNBOOK.md there](https://github.com/mark-brannan/claude/blob/ma
   |---|---|---|
   | The age key | `~/.config/sops/age/keys.txt` | restored by hand ([RUNBOOK](RUNBOOK.md)) |
   | SSH keys and host entries | `~/.ssh/id_*`, `~/.ssh/config` | made on the machine |
-  | CLI logins (gh, Claude, Codex, Gemini, Bitwarden, npm) | each tool's own file | the tool's login command |
+  | CLI logins (gh, interactive Claude, Codex, Gemini, Bitwarden, npm) | each tool's own file | the tool's login command |
   | Cloud and service keys outside the secrets list | wherever the tool keeps them | unsorted; `dotfiles-triage.sh` lists them |
 * **Tool config that a tool rewrites lives outside git.** `~/.npmrc` is the case
   in point: npm overwrites it with an auth token on every login, so the settings
