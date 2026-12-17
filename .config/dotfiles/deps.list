@@ -21,6 +21,10 @@ macos  required  uv        uv
 macos  required  shfmt     shfmt
 macos  required  node      node
 macos  optional  tmux      tmux
+# zsh is the login shell; .zshrc loads oh-my-zsh, spaceship and four plugins,
+# all git clones that bootstrap makes. dotfiles-deps shows only this row; the
+# script's --check names the missing piece, and a plain run installs it.
+macos  required  oh-my-zsh  -          "$HOME/.local/bin/dotfiles-zsh-setup.sh" --check
 
 # Linux / WSL / Raspberry Pi OS (apt; flock and timeout ship with util-linux and coreutils)
 linux  required  yadm      yadm
