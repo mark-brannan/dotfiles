@@ -54,7 +54,7 @@ R="$HERE/../../RUNBOOK.md"; L="$HERE/../../.config/dotfiles/deps.list"
 pkgs()    { awk -v p="$1" '$1==p && $4!="-" {print $4}' "$L" | sort -u | tr '\n' ' '; }
 runbook() { grep -o "$1[^#]*" "$R" | head -1 | sed "s/^$1//" | tr ' ' '\n' | grep . | sort -u | tr '\n' ' '; }
 eq "$(runbook 'brew install ')"        "$(pkgs macos)" "RUNBOOK brew line matches the list"
-eq "$(runbook 'sudo port install ')"   "$(pkgs macos)" "RUNBOOK MacPorts line matches the list"
+eq "$(runbook 'sudo port install ')"   "$(pkgs macos | sed 's/node //')" "RUNBOOK MacPorts line matches the list, less node (nodejs22 there)"
 eq "$(runbook 'apt-get install -y ')"  "$(pkgs linux)" "RUNBOOK apt line matches the list"
 
 echo "dotfiles-deps tests: $pass passed, $fail failed"
