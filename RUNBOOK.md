@@ -130,7 +130,7 @@ No runs at all: on WSL, `systemctl is-active cron`.
 
 ## Set up a Mac
 
-`uname -m`: `arm64` uses Homebrew, `x86_64` MacPorts. Never both.
+`uname -m`: `arm64` uses Homebrew, `x86_64` MacPorts, because Homebrew may not work properly on Intel. Both may be installed.
 
 **Apple Silicon:**
 
