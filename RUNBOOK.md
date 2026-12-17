@@ -60,7 +60,7 @@ ssh see (`/usr/local/bin`, not only `~/.local/bin`):
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 env -i PATH=/usr/local/bin:/usr/bin:/bin sh -c 'command -v uv'   # /usr/local/bin/uv
-command -v yadm age sops jq gh flock timeout uv   # all eight, before continuing
+command -v yadm age sops jq gh flock timeout uv shfmt node   # all ten, before continuing
 ```
 
 Claude Code on Linux comes from Anthropic's signed apt repo; check the key:
@@ -165,7 +165,7 @@ The symlink puts bash 5 ahead of macOS's 3.2.
 **Either:**
 
 ```zsh
-command -v yadm age sops jq gh flock gtimeout uv claude   # nine paths
+command -v yadm age sops jq gh flock gtimeout uv shfmt node claude   # eleven paths
 gh auth login            # SSH; let it make a key
 ssh -T git@github.com    # "Hi <user>!"
 ```
@@ -195,10 +195,10 @@ Evidence is what each repo's code invokes (checked 2026-12-16). Per-machine mean
 only where that repo is deployed; a guess is marked.
 
 - **Claude layer** (mark-brannan/claude), every machine: `python3` (hooks, `bin/`), `git`, `gh`, `jq`, `timeout` (`gtimeout` on a Mac), `flock`, `ssh`, `curl`.
-- **languette** (plugin): `python3` 3.9+, standard library only. `shfmt` is the shell parser it trusts; without it a rung is skipped (guess: weaker guards, not none).
-- **Workshop** (mark-brannan/workshop, the bootstrap clones it everywhere): `uv` required (`setup.sh`, `workshop-andon`; Python 3.12 is fetched by uv). Optional CAD tools (`openscad`, `orca-slicer`, `kicad-cli`, `ffmpeg`, `docker`) only where a build needs them; `shop doctor` lists them.
+- **languette** (plugin): `python3` 3.9+, standard library only. `shfmt` is the shell parser it trusts; languette calls it optional, here it is required.
+- **Workshop** (mark-brannan/workshop): the bootstrap clones it on every box and runs its `setup.sh`, which needs `uv` and installs or names the rest (OpenSCAD, OrcaSlicer, ffmpeg and so on). The list is its [README "New box"](https://github.com/mark-brannan/workshop/blob/main/README.md#new-box).
 - **Home-automation** (mark-brannan/home-automation), per machine, the box that runs the bridge: `python3`, `sops` + `age` (its `*.sops.yaml` secrets). `docker` and `esphome` for the ESPHome work only.
-- **space-weather** (jobs on NucBoxK12 only): `node` at `/usr/bin/node`, as `~/.config/jobs` hard-codes.
+- **space-weather** (jobs on NucBoxK12 only): `node` at `/usr/bin/node`, as `~/.config/jobs` hard-codes. `node` is required everywhere (workshop's support-fins, `npm-publish-bg`).
 - **Reaching NucBoxK12**: `tailscale` (the box has no resolvable `.local` name from a Mac) and `ssh`. `tailscale` is an app on a Mac; not in deps.list.
 - **Andon cords**: see the andon cord section of mark-brannan/claude's RUNBOOK. Each cord is a per-machine symlink into `~/.config/andon/cords/`, made by hand; nothing checks that it exists or can run.
 
