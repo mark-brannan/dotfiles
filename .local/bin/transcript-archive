@@ -1,0 +1,47 @@
+#!/bin/sh
+# transcript-archive send|local|compress: keep every machine's full Claude Code
+# transcripts on the NucBox, as plain files, zipped there once 30 days old.
+#   send      copy files changed in the last 14 days to the NucBox (a no-op on the NucBox)
+#   local     the same copy, NucBox to itself
+#   compress  gzip each *.jsonl in the archive unchanged for 30 days, in place
+# Never deletes from the archive except an older .jsonl.gz that a newer plain
+# copy of the same session replaces, and only once the plain copy has every line.
+set -u
+mode=${1:-}
+host=$(hostname -s)
+lower=$(printf %s "$host" | tr A-Z a-z)
+root=archive/claude-transcripts
+c=$HOME/.claude
+
+copy() { # copy DEST [ssh-opts]: rsync recent files from ~/.claude to DEST
+  list=$(mktemp) || exit 1
+  trap 'rm -f "$list"' EXIT
+  (cd "$c" && { find projects -type f -mtime -14; [ -f history.jsonl ] && echo history.jsonl; }) >"$list"
+  rsync -a --files-from="$list" -e "ssh -o BatchMode=yes -o ConnectTimeout=15" "$c/" "$1"
+}
+
+case $mode in
+send)
+  [ "$lower" = nucboxk12 ] && { echo "send: this is the NucBox; the local job copies it"; exit 0; }
+  if ! ssh -o BatchMode=yes -o ConnectTimeout=15 solace@nucboxk12 true 2>/dev/null; then
+    echo "send: nucboxk12 unreachable; the 14-day window recovers today's files"; exit 0
+  fi
+  copy "solace@nucboxk12:$root/$host/" ;;
+local)
+  [ "$lower" = nucboxk12 ] || { echo "local: only for the NucBox"; exit 0; }
+  mkdir -p "$HOME/$root/NucBoxK12" && copy "$HOME/$root/NucBoxK12/" ;;
+compress)
+  [ "$lower" = nucboxk12 ] || { echo "compress: only for the NucBox"; exit 0; }
+  rc=0
+  find "$HOME/$root" -type f -name '*.jsonl' -mtime +30 | while IFS= read -r f; do
+    if [ -f "$f.gz" ]; then
+      # resumed session: the plain file must hold every line the zipped one does
+      old=$(gzip -dc "$f.gz" | wc -l); new=$(wc -l <"$f")
+      if [ "$new" -lt "$old" ]; then echo "kept both, plain has fewer lines ($new < $old): $f"; continue; fi
+    fi
+    gzip -c "$f" >"$f.gz.tmp" && gzip -t "$f.gz.tmp" && mv "$f.gz.tmp" "$f.gz" && touch -r "$f" "$f.gz" && rm "$f" \
+      || { echo "failed: $f"; rm -f "$f.gz.tmp"; }
+  done
+  exit $rc ;;
+*) echo "usage: transcript-archive send|local|compress" >&2; exit 2 ;;
+esac
