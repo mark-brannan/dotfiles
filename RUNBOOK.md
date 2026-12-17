@@ -95,7 +95,7 @@ yadm bootstrap      # idempotent; safe to re-run at any time
 **4 — Verify.** The bootstrap prints `==> bootstrap done`. Then:
 
 ```bash
-~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1). 32-bit Pi OS: sops stays missing
+~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1; oh-my-zsh: [the zsh step](#set-up-a-mac)). 32-bit Pi OS: sops stays missing
 ls -l ~/.config/secrets/          # one .env per tracked secrets/*.sops.env
 yadm status --short               # expect clean, or only files you know about
 sh ~/.local/bin/dotfiles-triage.sh | head -40   # read-only inventory vs policy
