@@ -53,12 +53,19 @@ curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/$B"
 curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/sops-$V.checksums.txt"
 sha256sum --check --ignore-missing "sops-$V.checksums.txt"   # must print: <binary>: OK
 sudo install -m 0755 "$B" /usr/local/bin/sops
+```
+
 uv has no apt package; the bootstrap's workshop `setup.sh` stops without it, and the
 workshop andon cord runs `uv run`. Install it onto the PATH that cron and non-interactive
 ssh see (`/usr/local/bin`, not only `~/.local/bin`):
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+cd "$(mktemp -d)"
+T="uv-$(uname -m)-unknown-linux-gnu.tar.gz"
+curl -fsSLO "https://github.com/astral-sh/uv/releases/latest/download/$T"
+curl -fsSLO "https://github.com/astral-sh/uv/releases/latest/download/$T.sha256"
+sha256sum --check "$T.sha256"   # must print: <tarball>: OK
+tar xzf "$T" && sudo install -m 0755 "${T%.tar.gz}/uv" "${T%.tar.gz}/uvx" /usr/local/bin/
 env -i PATH=/usr/local/bin:/usr/bin:/bin sh -c 'command -v uv'   # /usr/local/bin/uv
 command -v yadm age sops jq gh flock timeout uv shfmt node   # all ten, before continuing
 ```
@@ -155,7 +162,8 @@ Skip the installer's `~/.zprofile` advice: it collides with the tracked file.
 **Intel:** `xcode-select --install`, the [MacPorts](https://www.macports.org/install.php) `.pkg`, a new terminal:
 
 ```zsh
-sudo port install yadm age sops jq gh flock coreutils bash uv shfmt node tmux
+sudo port install yadm age sops jq gh flock coreutils bash uv shfmt tmux
+sudo port install nodejs22       # MacPorts versions its Node port
 sudo port install claude-code    # macOS 13+
 mkdir -p ~/.local/bin && ln -sf /opt/local/bin/bash ~/.local/bin/bash
 ```

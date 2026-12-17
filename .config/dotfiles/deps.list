@@ -8,7 +8,7 @@
 # check     optional: rest of the row, run with sh -c; default `command -v <command>`
 # RUNBOOK.md "Set up a new machine" installs these; dotfiles-deps.test.sh keeps it matched.
 
-# macOS: Homebrew (Apple Silicon) and MacPorts (Intel) use the same package names
+# macOS: Homebrew (Apple Silicon) and MacPorts (Intel) use the same package names, except node (MacPorts: nodejs22)
 macos  required  yadm      yadm
 macos  required  age       age
 macos  required  sops      sops
