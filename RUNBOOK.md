@@ -13,6 +13,7 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 **Machines**
 - [Set up a new machine](#set-up-a-new-machine)
 - [Set up a Mac](#set-up-a-mac)
+- [Machine dependencies by layer](#machine-dependencies-by-layer)
 - [Prune old local branches](#prune-old-local-branches)
 - [Move ~/.claude to its own clone](#move-claude-to-its-own-clone)
 - [Check ~/.claude](#check-claude)
@@ -38,7 +39,7 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 what each platform needs. `tmux` is optional. Mac: [Set up a Mac](#set-up-a-mac).
 
 ```bash
-sudo apt-get update && sudo apt-get install -y yadm age jq gh curl util-linux coreutils tmux earlyoom
+sudo apt-get update && sudo apt-get install -y yadm age jq gh curl util-linux coreutils shfmt nodejs tmux earlyoom
 ```
 
 sops has no apt package; install the checksummed release binary (amd64 or
@@ -52,7 +53,14 @@ curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/$B"
 curl -fsSLO "https://github.com/getsops/sops/releases/download/$V/sops-$V.checksums.txt"
 sha256sum --check --ignore-missing "sops-$V.checksums.txt"   # must print: <binary>: OK
 sudo install -m 0755 "$B" /usr/local/bin/sops
-command -v yadm age sops jq gh flock timeout   # all seven, before continuing
+uv has no apt package; the bootstrap's workshop `setup.sh` stops without it, and the
+workshop andon cord runs `uv run`. Install it onto the PATH that cron and non-interactive
+ssh see (`/usr/local/bin`, not only `~/.local/bin`):
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+ssh localhost command -v uv      # a non-interactive shell must find it
+command -v yadm age sops jq gh flock timeout uv   # all eight, before continuing
 ```
 
 Claude Code on Linux comes from Anthropic's signed apt repo; check the key:
@@ -138,7 +146,7 @@ No runs at all: on WSL, `systemctl is-active cron`.
 xcode-select --install
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 eval "$(/opt/homebrew/bin/brew shellenv)"   # this shell only: stay in it until the clone
-brew install yadm age sops jq gh flock coreutils bash tmux
+brew install yadm age sops jq gh flock coreutils bash uv shfmt node tmux
 brew install --cask claude-code
 ```
 
@@ -147,7 +155,7 @@ Skip the installer's `~/.zprofile` advice: it collides with the tracked file.
 **Intel:** `xcode-select --install`, the [MacPorts](https://www.macports.org/install.php) `.pkg`, a new terminal:
 
 ```zsh
-sudo port install yadm age sops jq gh flock coreutils bash tmux
+sudo port install yadm age sops jq gh flock coreutils bash uv shfmt node tmux
 sudo port install claude-code    # macOS 13+
 mkdir -p ~/.local/bin && ln -sf /opt/local/bin/bash ~/.local/bin/bash
 ```
@@ -157,7 +165,7 @@ The symlink puts bash 5 ahead of macOS's 3.2.
 **Either:**
 
 ```zsh
-command -v yadm age sops jq gh flock gtimeout claude   # eight paths
+command -v yadm age sops jq gh flock gtimeout uv claude   # nine paths
 gh auth login            # SSH; let it make a key
 ssh -T git@github.com    # "Hi <user>!"
 ```
@@ -179,6 +187,20 @@ claude plugin list                             # languette@languette, enabled
 
 No languette: `claude plugin install languette@languette`. A hung `crontab`: give the
 terminal and `/usr/sbin/cron` Full Disk Access, then `cron-jobs install`.
+
+## Machine dependencies by layer
+
+Beyond [deps.list](.config/dotfiles/deps.list), which `dotfiles-deps` checks.
+Evidence is what each repo's code invokes (checked 2026-12-16). Per-machine means
+only where that repo is deployed; a guess is marked.
+
+- **Claude layer** (mark-brannan/claude), every machine: `python3` (hooks, `bin/`), `git`, `gh`, `jq`, `timeout` (`gtimeout` on a Mac), `flock`, `ssh`, `curl`.
+- **languette** (plugin): `python3` 3.9+, standard library only. `shfmt` is the shell parser it trusts; without it a rung is skipped (guess: weaker guards, not none).
+- **Workshop** (mark-brannan/workshop, the bootstrap clones it everywhere): `uv` required (`setup.sh`, `workshop-andon`; Python 3.12 is fetched by uv). Optional CAD tools (`openscad`, `orca-slicer`, `kicad-cli`, `ffmpeg`, `docker`) only where a build needs them; `shop doctor` lists them.
+- **Home-automation** (mark-brannan/home-automation), per machine, the box that runs the bridge: `python3`, `sops` + `age` (its `*.sops.yaml` secrets). `docker` and `esphome` for the ESPHome work only.
+- **space-weather** (jobs on NucBoxK12 only): `node` at `/usr/bin/node`, as `~/.config/jobs` hard-codes.
+- **Reaching NucBoxK12**: `tailscale` (the box has no resolvable `.local` name from a Mac) and `ssh`. `tailscale` is an app on a Mac; not in deps.list.
+- **Andon cords**: see the andon cord section of mark-brannan/claude's RUNBOOK. Each cord is a per-machine symlink into `~/.config/andon/cords/`, made by hand; nothing checks that it exists or can run.
 
 ## Prune old local branches
 

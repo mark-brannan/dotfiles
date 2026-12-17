@@ -17,6 +17,9 @@ macos  required  gh        gh
 macos  required  flock     flock
 macos  required  gtimeout  coreutils
 macos  required  bash      bash       bash -c 'mapfile -t x </dev/null'
+macos  required  uv        uv
+macos  optional  shfmt     shfmt
+macos  optional  node      node
 macos  optional  tmux      tmux
 
 # Linux / WSL / Raspberry Pi OS (apt; flock and timeout ship with util-linux and coreutils)
@@ -25,9 +28,13 @@ linux  required  age       age
 # sops has no apt package: a checksummed release binary, see RUNBOOK
 linux  required  sops      -
 linux  required  jq        jq
+# uv has no apt package: Astral's installer or pipx, see RUNBOOK
+linux  required  uv        -
 linux  required  gh        gh
 linux  required  curl      curl
 linux  required  flock     util-linux
 linux  required  timeout   coreutils
+linux  optional  shfmt     shfmt
+linux  optional  node      nodejs
 linux  optional  tmux      tmux
 linux  optional  earlyoom  earlyoom
