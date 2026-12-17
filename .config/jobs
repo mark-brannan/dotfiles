@@ -31,3 +31,8 @@ sw-capture-fast    2m  host=NucBoxK12  0 */3 * * *    cd ~/space-weather && /usr
 sw-capture-slow    5m  host=NucBoxK12  17 6 * * *     cd ~/space-weather && /usr/bin/node scripts/capture.mjs slow
 # sw-drap-watch: five samples a minute apart, so one run takes a little over four minutes.
 sw-drap-watch      8m  host=NucBoxK12  41 * * * *     cd ~/space-weather && /usr/bin/node scripts/watch-drap.mjs
+# transcript-archive: every machine's full Claude Code transcripts to the NucBox, plain files, daily; each run sends the last 14 days (rsync, never --delete), so a missed day costs nothing; an unreachable NucBox exits 0 for up to 7 days since the last good send, then fails (exit 1), since files past the 14-day window would be lost. Measured 2026-12-16: Mac mini send 42 s first run (14-day set), 2.4 s steady; NucBox local 28 s first run (3.5 GB), 3.0 s steady, so 5m.
+transcript-send      5m                          25 3 * * *     ~/.local/bin/transcript-archive send
+transcript-local     5m  host=NucBoxK12          25 3 * * *     ~/.local/bin/transcript-archive local
+# transcript-compress: gzips archived *.jsonl unchanged 30 days, in place; a resumed session's newer plain file replaces its older .gz only if it holds every line, else both stay and the job exits 1. Measured 0.16 s with nothing yet 30 days old; a first big run gzips GBs, hence 10m.
+transcript-compress  10m host=NucBoxK12          45 4 * * 0     ~/.local/bin/transcript-archive compress

@@ -1,0 +1,56 @@
+#!/bin/sh
+# transcript-archive send|local|compress: keep every machine's full Claude Code
+# transcripts on the NucBox, as plain files, zipped there once 30 days old.
+#   send      copy files changed in the last 14 days (everything, until the NucBox dir has a .backfilled marker) to the NucBox (a no-op on the NucBox)
+#   local     the same copy, NucBox to itself
+#   compress  gzip each *.jsonl in the archive unchanged for 30 days, in place
+# Never deletes from the archive except an older .jsonl.gz that a newer plain
+# copy of the same session replaces, and only once the plain copy has every line.
+set -u
+mode=${1:-}
+host=$(hostname -s)
+lower=$(printf %s "$host" | tr A-Z a-z)
+root=archive/claude-transcripts
+c=$HOME/.claude
+
+copy() { # copy DEST [ssh-host]: rsync ~/.claude files to DEST (on ssh-host if given).
+  # Until DEST holds a .backfilled marker, send everything; afterwards, the last 14 days.
+  list=$(mktemp) || exit 1
+  trap 'rm -f "$list"' EXIT
+  if [ -n "${2:-}" ]; then ssh -o BatchMode=yes -o ConnectTimeout=15 "$2" "test -f '${1#*:}.backfilled'"; else test -f "$1.backfilled"; fi && age="-mtime -14" || age=""
+  (cd "$c" && { find projects -type f $age; [ -f history.jsonl ] && echo history.jsonl; }) >"$list"
+  rsync -a --files-from="$list" -e "ssh -o BatchMode=yes -o ConnectTimeout=15" "$c/" "$1" || return
+  [ -z "$age" ] || return 0
+  if [ -n "${2:-}" ]; then ssh -o BatchMode=yes -o ConnectTimeout=15 "$2" "touch '${1#*:}.backfilled'"; else touch "$1.backfilled"; fi
+}
+
+case $mode in
+send)
+  [ "$lower" = nucboxk12 ] && { echo "send: this is the NucBox; the local job copies it"; exit 0; }
+  stamp=$HOME/.cache/transcript-archive-sent
+  if ! ssh -o BatchMode=yes -o ConnectTimeout=15 solace@nucboxk12 true 2>/dev/null; then
+    [ -n "$(find "$stamp" -mtime -7 2>/dev/null)" ] && { echo "send: nucboxk12 unreachable; retrying tomorrow"; exit 0; }
+    echo "send: nucboxk12 unreachable for 7+ days or never reached; files past the 14-day window are not archived" >&2; exit 1
+  fi
+  copy "solace@nucboxk12:$root/$host/" solace@nucboxk12 && mkdir -p "${stamp%/*}" && touch "$stamp" ;;
+local)
+  [ "$lower" = nucboxk12 ] || { echo "local: only for the NucBox"; exit 0; }
+  mkdir -p "$HOME/$root/NucBoxK12" && copy "$HOME/$root/NucBoxK12/" ;;
+compress)
+  [ "$lower" = nucboxk12 ] || { echo "compress: only for the NucBox"; exit 0; }
+  find "$HOME/$root" -type f -name '*.jsonl' -mtime +30 | {
+    rc=0
+    while IFS= read -r f; do
+      if [ -f "$f.gz" ]; then
+        # resumed session: the plain file must hold every line the zipped one does
+        old=$(gzip -dc "$f.gz" | wc -l); new=$(wc -l <"$f")
+        if [ "$new" -lt "$old" ]; then echo "kept both, plain has fewer lines ($new < $old): $f"; rc=1; continue; fi
+      fi
+      gzip -c "$f" >"$f.gz.tmp" && gzip -t "$f.gz.tmp" && mv "$f.gz.tmp" "$f.gz" && touch -r "$f" "$f.gz" && rm "$f" \
+        || { echo "failed: $f"; rm -f "$f.gz.tmp"; rc=1; }
+    done
+    exit $rc
+  }
+  exit $? ;;
+*) echo "usage: transcript-archive send|local|compress" >&2; exit 2 ;;
+esac
