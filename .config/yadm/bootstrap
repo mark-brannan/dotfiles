@@ -97,6 +97,13 @@ if need apt-get && [ -d /run/systemd/system ]; then
   fi
 fi
 
+# What .zshrc loads: oh-my-zsh, the spaceship theme and its plugins. https
+# clones, so no ssh key is needed. A failure warns, never fails the bootstrap.
+zsh_setup="$HOME/.local/bin/dotfiles-zsh-setup.sh"
+if need zsh && [ -x "$zsh_setup" ]; then
+  "$zsh_setup" || echo "    zsh setup incomplete (above); re-run $zsh_setup" >&2
+fi
+
 # This repo's CLAUDE.md stays out of $HOME, where it would load as an
 # ancestor of every repo; the hook gives branch worktrees the whole tree.
 # This repo's .github/ (its own CI) stays out too: ~/.github is the

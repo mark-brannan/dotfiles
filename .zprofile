@@ -13,8 +13,6 @@ fi
 
 # npm prefix and PATH are handled in .zshenv, which zsh reads first.
 export PATH=$PATH:$HOME/.local/bin
-# the Claude Code tools, from the mark-brannan/claude clone at ~/.claude
-export PATH=$PATH:$HOME/.claude/bin
 
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
@@ -23,3 +21,7 @@ export NVM_DIR="$HOME/.nvm"
 # Python 3.15 from the python.org framework installer
 [ -d /Library/Frameworks/Python.framework/Versions/3.15/bin ] && export PATH="/Library/Frameworks/Python.framework/Versions/3.15/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
+
+# the Claude Code tools, from the mark-brannan/claude clone at ~/.claude. Prepended last so
+# its gh router runs agents' calls as the agent App (RUNBOOK "Act on GitHub as the agent App").
+export PATH=$HOME/.claude/bin:$PATH
