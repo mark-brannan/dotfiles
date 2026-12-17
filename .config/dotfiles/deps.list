@@ -18,6 +18,9 @@ macos  required  flock     flock
 macos  required  gtimeout  coreutils
 macos  required  bash      bash       bash -c 'mapfile -t x </dev/null'
 macos  optional  tmux      tmux
+# zsh is the login shell; .zshrc loads oh-my-zsh, spaceship and four plugins,
+# all git clones that bootstrap makes. The check names whichever is missing.
+macos  required  oh-my-zsh  -          "$HOME/.local/bin/dotfiles-zsh-setup.sh" --check
 
 # Linux / WSL / Raspberry Pi OS (apt; flock and timeout ship with util-linux and coreutils)
 linux  required  yadm      yadm

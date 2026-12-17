@@ -177,6 +177,16 @@ claude                                         # log in, then quit
 claude plugin list                             # languette@languette, enabled
 ```
 
+Bootstrap clones what `.zshrc` loads: oh-my-zsh, spaceship, its plugins. A Mac
+cloned before that, after `dotsync`:
+
+```zsh
+~/.local/bin/dotfiles-zsh-setup.sh   # never the oh-my-zsh installer: it replaces ~/.zshrc
+zsh -lic true                        # prints nothing; "[oh-my-zsh] ... not found" names a gap
+```
+
+Boxes in the prompt: `brew install --cask font-meslo-lg-nerd-font`, then make it the terminal's font.
+
 No languette: `claude plugin install languette@languette`. A hung `crontab`: give the
 terminal and `/usr/sbin/cron` Full Disk Access, then `cron-jobs install`.
 

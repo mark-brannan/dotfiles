@@ -94,7 +94,8 @@ plugins=(
 if [ -f "$ZSH/oh-my-zsh.sh" ]; then
     source "$ZSH/oh-my-zsh.sh"
 else
-    echo "oh-my-zsh not found at $ZSH — install it: https://ohmyz.sh"
+    # Not the ohmyz.sh installer: it replaces this file.
+    echo "oh-my-zsh not found at $ZSH; run ~/.local/bin/dotfiles-zsh-setup.sh"
 fi
 
 # User configuration
