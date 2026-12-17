@@ -59,7 +59,7 @@ ssh see (`/usr/local/bin`, not only `~/.local/bin`):
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
-ssh localhost command -v uv      # a non-interactive shell must find it
+env -i PATH=/usr/local/bin:/usr/bin:/bin sh -c 'command -v uv'   # /usr/local/bin/uv
 command -v yadm age sops jq gh flock timeout uv   # all eight, before continuing
 ```
 
