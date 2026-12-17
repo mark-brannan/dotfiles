@@ -110,7 +110,7 @@ yadm bootstrap      # idempotent; safe to re-run at any time
 **4 — Verify.** The bootstrap prints `==> bootstrap done`. Then:
 
 ```bash
-~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1). 32-bit Pi OS: sops stays missing
+~/.local/bin/dotfiles-deps                  # exit 0; "missing:" names what to install (step 1; oh-my-zsh: the zsh step in "Set up a Mac"). 32-bit Pi OS: sops stays missing
 ls -l ~/.config/secrets/          # one .env per tracked secrets/*.sops.env
 yadm status --short               # expect clean, or only files you know about
 sh ~/.local/bin/dotfiles-triage.sh | head -40   # read-only inventory vs policy
@@ -145,7 +145,7 @@ No runs at all: on WSL, `systemctl is-active cron`.
 
 ## Set up a Mac
 
-`uname -m`: `arm64` uses Homebrew, `x86_64` MacPorts. Never both.
+`uname -m`: `arm64` uses Homebrew, `x86_64` MacPorts, because Homebrew may not work properly on Intel. Both may be installed.
 
 **Apple Silicon:**
 
@@ -192,6 +192,17 @@ bash -c 'mapfile -t x </dev/null' && echo ok   # bash 4+ first on PATH
 claude                                         # log in, then quit
 claude plugin list                             # languette@languette, enabled
 ```
+
+Bootstrap clones what `.zshrc` loads: oh-my-zsh, spaceship and four plugins. A Mac
+cloned before that landed, after `dotsync`:
+
+```zsh
+~/.local/bin/dotfiles-zsh-setup.sh   # never the oh-my-zsh installer: it replaces ~/.zshrc
+zsh -lic true                        # prints nothing; "not found" names a gap
+```
+
+Boxes in the prompt: a Nerd Font as the terminal's font. Apple Silicon: `brew install --cask font-meslo-lg-nerd-font`.
+Intel: [Meslo from nerdfonts.com](https://www.nerdfonts.com/font-downloads), open each `.ttf`, Install.
 
 No languette: `claude plugin install languette@languette`. A hung `crontab`: give the
 terminal and `/usr/sbin/cron` Full Disk Access, then `cron-jobs install`.
