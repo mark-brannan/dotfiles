@@ -64,8 +64,24 @@ if ! want "$ZSH_DIR" oh-my-zsh.sh ohmyzsh/ohmyzsh && [ "$MODE" = install ]; then
   exit 1
 fi
 
+# Present already if oh-my-zsh would find it: it looks for a theme in
+# $ZSH_CUSTOM, $ZSH_CUSTOM/themes and $ZSH/themes, and a plugin in
+# $ZSH_CUSTOM/plugins and $ZSH/plugins. A machine set up by hand may have
+# either anywhere it looks; cloning a second copy would only confuse it.
+found_theme() {
+  for t in "$CUSTOM/$1.zsh-theme" "$CUSTOM/themes/$1.zsh-theme" "$ZSH_DIR/themes/$1.zsh-theme"; do
+    [ -f "$t" ] && return 0
+  done
+  return 1
+}
+found_plugin() {
+  [ -f "$CUSTOM/plugins/$1/$1.plugin.zsh" ] || [ -f "$ZSH_DIR/plugins/$1/$1.plugin.zsh" ]
+}
+
 # ZSH_THEME="spaceship" resolves to $ZSH_CUSTOM/themes/spaceship.zsh-theme.
-if want "$CUSTOM/themes/spaceship-prompt" spaceship.zsh-theme spaceship-prompt/spaceship-prompt; then
+if found_theme spaceship; then
+  :
+elif want "$CUSTOM/themes/spaceship-prompt" spaceship.zsh-theme spaceship-prompt/spaceship-prompt; then
   link="$CUSTOM/themes/spaceship.zsh-theme"
   if [ ! -f "$link" ]; then
     case "$MODE" in
@@ -82,7 +98,7 @@ for p in jeffreytse/zsh-vi-mode \
          zsh-users/zsh-autosuggestions \
          zsh-users/zsh-syntax-highlighting; do
   name=${p#*/}
-  want "$CUSTOM/plugins/$name" "$name.plugin.zsh" "$p"
+  found_plugin "$name" || want "$CUSTOM/plugins/$name" "$name.plugin.zsh" "$p"
 done
 
 if [ "$missing" -ne 0 ]; then

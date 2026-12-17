@@ -68,6 +68,20 @@ echo "$out" | grep -q 'zsh-vi-mode exists but has no zsh-vi-mode.plugin.zsh; lef
 eq "$(cat "$W/b/.oh-my-zsh/custom/plugins/zsh-vi-mode/note")" mine "the foreign directory is untouched"
 [ -f "$W/b/.oh-my-zsh/custom/plugins/zsh-autosuggestions/zsh-autosuggestions.plugin.zsh" ] && ok || bad "the other plugins still install" "$out"
 
+# Set up by hand elsewhere oh-my-zsh looks (theme in its own dir with a link
+# at custom/, plugins under $ZSH/plugins): found, nothing cloned, --check silent.
+D="$W/d/.oh-my-zsh"; mkdir -p "$D/custom/themes/spaceship" "$D/plugins/zsh-vi-mode" "$D/plugins/spaceship-vi-mode"
+: > "$D/oh-my-zsh.sh"; : > "$D/custom/themes/spaceship/spaceship.zsh-theme"
+ln -s spaceship/spaceship.zsh-theme "$D/custom/themes/spaceship.zsh-theme"
+: > "$D/plugins/zsh-vi-mode/zsh-vi-mode.plugin.zsh"; : > "$D/plugins/spaceship-vi-mode/spaceship-vi-mode.plugin.zsh"
+out=$(run d --check); rc=$?
+eq "$(echo "$out" | grep -c '^missing:')" 2 "--check counts only the two plugins found nowhere"
+out=$(run d); rc=$?
+eq "$rc" 0 "install around hand-placed pieces exits 0"
+[ -e "$D/custom/themes/spaceship-prompt" ] && bad "a found theme is not cloned again" "$out" || ok
+[ -e "$D/custom/plugins/zsh-vi-mode" ] && bad "a plugin under \$ZSH/plugins is not cloned again" "$out" || ok
+[ -f "$D/custom/plugins/zsh-autosuggestions/zsh-autosuggestions.plugin.zsh" ] && ok || bad "the missing plugins still install" "$out"
+
 # oh-my-zsh unreachable: nothing lands inside $ZSH to block the next attempt.
 out=$(mkdir -p "$W/c"; env -u ZSH -u ZSH_CUSTOM HOME="$W/c" DOTFILES_ZSH_GIT_BASE="file://$W/nowhere" sh "$S" 2>&1); rc=$?
 eq "$rc" 1 "a failed oh-my-zsh clone exits 1"
