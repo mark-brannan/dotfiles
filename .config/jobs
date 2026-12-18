@@ -7,7 +7,8 @@ dotfiles-sync      2m                  */5 * * * *    ~/.local/bin/dotfiles-sync
 # state-push exits 2 where no state repo is checked out: nothing to push, not a failure.
 state-push         2m                  */5 * * * *    ~/.claude/bin/state-push || [ $? -eq 2 ]
 metrics-dashboard  5m                  15 */4 * * *   ~/.claude/bin/metrics-db --github --quiet && ~/.claude/bin/metrics-dashboard
-prune-worktrees    10m                 40 */6 * * *   ~/.claude/bin/prune-worktrees --delete
+# prune-worktrees: 13-20 s warm, 145 s the one run that fills its patch-id cache (load 9), measured 2026-12-18 with claude#655, so 3m.
+prune-worktrees    3m                  40 */6 * * *   ~/.claude/bin/prune-worktrees --delete
 prune-scratch      10m                 50 */6 * * *   ~/.claude/bin/prune-scratch --delete
 # typed-archive: re-archives the words typed in local transcripts into the state repo (extract.py ran 1.5 to 2.3 min, 3.3 under load, measured 2026-12-15, so 4m); the next Stop hook commits it and state-push pushes it. Exits 0 where no state repo is checked out; fails if it is there without extract.py.
 typed-archive      4m                  20 3 * * *     r=$(python3 ~/.claude/lib/state.py state_repo) || exit 0; d=$r/state/global/transcript-archive; python3 -I $d/extract.py $HOME/.claude/projects $d/typed
