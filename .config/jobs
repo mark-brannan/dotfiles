@@ -16,6 +16,8 @@ typed-archive      4m                  20 3 * * *     r=$(python3 ~/.claude/lib/
 pr-attention       10m  host=NucBoxK12  30 4 * * *   ~/.claude/bin/pr-attention run
 # github-limits-snapshot exits 2 where no state repo is checked out: nothing to measure, not a failure.
 github-limits-snapshot  2m             17 5 * * *     ~/.claude/bin/github-limits-snapshot || [ $? -eq 2 ]
+# github-meter: what is left of each hourly GitHub API budget, for the metrics page and the session-start warning. Costs no quota; 1.3 s, measured 2026-12-20. Off the */5 mark, where four other jobs start.
+github-meter       1m                  2-59/5 * * * *  ~/.claude/bin/github-meter --quiet
 # needs-a-hand: a Haiku background session per host, open in Desktop or claude.ai/code; NucBoxK12 also reads GitHub. A "Workspace not trusted" refusal exits 0 from claude, so the job fails on it.
 needs-a-hand       2m                  30 6 * * *     cd ~/claude && { h=$(hostname -s); out=$(claude --bg --model haiku --remote-control "needs-a-hand $h" -n "needs-a-hand $h" "/needs-a-hand $([ "$(printf %s "$h" | tr A-Z a-z)" = nucboxk12 ] || echo local)" 2>&1); rc=$?; printf '%s\n' "$out"; [ $rc -eq 0 ] && ! printf %s "$out" | grep -qi 'not trusted'; }
 # prt-requests: keeps https://github.com/pulls/reviews listing the PRs that are the user's turn, in every repo. Reads each open PR: 127 s and about 550 GraphQL points for 67 PRs on the Mac mini, measured 2026-12-20, so 5m. One host, since it writes to GitHub, not to the machine.
