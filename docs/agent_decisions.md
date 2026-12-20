@@ -69,3 +69,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261216t224546z
 - SOPS_AGE_KEY_FILE defaults to ~/.config/sops/age/keys.txt under cron Undo: drop the setdefault ([#620](https://github.com/mark-brannan/dotfiles/pull/620))
+
+### 20261220t052710z
+- prt-requests runs every two hours, not hourly: half the API cost Undo: change the cron field ([#630](https://github.com/mark-brannan/dotfiles/pull/630))
