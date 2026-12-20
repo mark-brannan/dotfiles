@@ -18,6 +18,8 @@ pr-attention       10m  host=NucBoxK12  30 4 * * *   ~/.claude/bin/pr-attention 
 github-limits-snapshot  2m             17 5 * * *     ~/.claude/bin/github-limits-snapshot || [ $? -eq 2 ]
 # needs-a-hand: a Haiku background session per host, open in Desktop or claude.ai/code; NucBoxK12 also reads GitHub. A "Workspace not trusted" refusal exits 0 from claude, so the job fails on it.
 needs-a-hand       2m                  30 6 * * *     cd ~/claude && { h=$(hostname -s); out=$(claude --bg --model haiku --remote-control "needs-a-hand $h" -n "needs-a-hand $h" "/needs-a-hand $([ "$(printf %s "$h" | tr A-Z a-z)" = nucboxk12 ] || echo local)" 2>&1); rc=$?; printf '%s\n' "$out"; [ $rc -eq 0 ] && ! printf %s "$out" | grep -qi 'not trusted'; }
+# prt-requests: keeps https://github.com/pulls/reviews listing the PRs that are the user's turn, in every repo. Reads each open PR: 127 s and about 550 GraphQL points for 67 PRs on the Mac mini, measured 2026-12-20, so 5m. One host, since it writes to GitHub, not to the machine.
+prt-requests       5m  host=NucBoxK12  35 */2 * * *   ~/.claude/bin/prt requests
 # input-telemetry-export: desk input at ActivityWatch's 5 s grain to the collector; resends the last five minutes, so a missed run costs nothing. Exits 0 where no ActivityWatch answers.
 input-telemetry-export  2m             */5 * * * *    ~/.claude/bin/input-telemetry-export --quiet
 # clone-ff: one GraphQL query a minute (~2 s), a fetch only for a clone whose origin moved.
