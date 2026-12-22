@@ -7,6 +7,8 @@ dotfiles-sync      2m                  */5 * * * *    ~/.local/bin/dotfiles-sync
 # state-push exits 2 where no state repo is checked out: nothing to push, not a failure.
 state-push         2m                  */5 * * * *    ~/.claude/bin/state-push || [ $? -eq 2 ]
 metrics-dashboard  5m                  15 */4 * * *   ~/.claude/bin/metrics-db --github --quiet && ~/.claude/bin/metrics-dashboard
+# metrics-local: the same page rebuilt from local data every ten minutes, so it is never hours old; GitHub's numbers stay on the 4-hour job above. 16 s (9 s load, 7 s page), measured 2026-12-21, so 2m. Off the */5 mark and clear of minute 15. One host, the one whose page is read.
+metrics-local      2m  host=NucBoxK12  3-59/10 * * * *  ~/.claude/bin/metrics-db --quiet && ~/.claude/bin/metrics-dashboard
 # prune-worktrees: 13-20 s warm, 145 s the one run that fills its patch-id cache (load 9), measured 2026-12-18 with claude#655, so 3m.
 prune-worktrees    3m                  40 */6 * * *   ~/.claude/bin/prune-worktrees --delete
 prune-scratch      10m                 50 */6 * * *   ~/.claude/bin/prune-scratch --delete
