@@ -65,11 +65,12 @@ jobs:
       AGENT_BOT_PRIVATE_KEY: ${{ secrets.AGENT_BOT_PRIVATE_KEY }}
     with:
       # The default allowed-bots list (mergify[bot],mark-brannan-release-please[bot])
-      # doesn't cover claude[bot] -- overriding replaces rather than extends the
-      # default, so all three must be listed. See dotfiles#195: a PR that GitHub
-      # attributes to claude[bot] as .actor otherwise fails claude-code-action's
-      # non-human-actor check even though the commit author is human.
-      allowed-bots: mergify[bot],mark-brannan-release-please[bot],claude[bot]
+      # doesn't cover claude[bot] or github-advanced-security[bot], so list them
+      # here. See dotfiles#195: a PR that GitHub attributes to claude[bot] as
+      # .actor otherwise fails claude-code-action's non-human-actor check even
+      # though the commit author is human. github-advanced-security[bot] can
+      # start the fixer (see the `if:` above), so it must be allowed too.
+      allowed-bots: mergify[bot],mark-brannan-release-please[bot],claude[bot],github-advanced-security[bot]
       prompt: |
         Review this pull request diff to a personal dotfiles repo.
 
