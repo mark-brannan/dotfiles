@@ -104,8 +104,8 @@ if need zsh && [ -x "$zsh_setup" ]; then
   "$zsh_setup" || echo "    zsh setup incomplete (above); re-run $zsh_setup" >&2
 fi
 
-# This repo's CLAUDE.md stays out of $HOME, where it would load as an
-# ancestor of every repo; the hook gives branch worktrees the whole tree.
+# This repo's CLAUDE.md and AGENTS.md stay out of $HOME, where they would load
+# as an ancestor of every repo; the hook gives branch worktrees the whole tree.
 # This repo's .github/ (its own CI) stays out too: ~/.github is the
 # mark-brannan/.github clone, a repo of its own that sessions start in, and
 # yadm's copies would land inside it. FUNDING.yml alone stays in: both repos
@@ -118,13 +118,13 @@ hook_src="$HOME/.local/bin/yadm-post-checkout.sh"
 # core.hooksPath to ~/.githooks, whose dispatch runs this hook from here.
 hook="$(yadm rev-parse --path-format=absolute --git-common-dir)/hooks/post-checkout" || hook=
 if [ -z "$hook" ] || [ ! -x "$hook_src" ]; then
-  echo "    no hooks dir or no $hook_src; ~/CLAUDE.md and ~/.github/ stay" >&2
+  echo "    no hooks dir or no $hook_src; ~/CLAUDE.md, ~/AGENTS.md and ~/.github/ stay" >&2
 elif { [ -e "$hook" ] || [ -L "$hook" ]; } && [ "$(readlink "$hook")" != "$hook_src" ]; then
-  echo "    $hook is not $hook_src; left alone, so ~/CLAUDE.md and ~/.github/ stay" >&2
-elif ln -sf "$hook_src" "$hook" && (cd "$HOME" && yadm sparse-checkout set --no-cone '/*' '!/CLAUDE.md' '!/.github/' '/.github/FUNDING.yml'); then
-  echo "==> CLAUDE.md and .github/ kept out of \$HOME; worktree hook linked"
+  echo "    $hook is not $hook_src; left alone, so ~/CLAUDE.md, ~/AGENTS.md and ~/.github/ stay" >&2
+elif ln -sf "$hook_src" "$hook" && (cd "$HOME" && yadm sparse-checkout set --no-cone '/*' '!/CLAUDE.md' '!/AGENTS.md' '!/.github/' '/.github/FUNDING.yml'); then
+  echo "==> CLAUDE.md, AGENTS.md and .github/ kept out of \$HOME; worktree hook linked"
 else
-  echo "    keeping CLAUDE.md and .github/ out of \$HOME failed; both stay" >&2
+  echo "    keeping CLAUDE.md, AGENTS.md and .github/ out of \$HOME failed; both stay" >&2
 fi
 
 # The workshop repo (CAD tooling) puts `shop` on PATH; every box gets it,
