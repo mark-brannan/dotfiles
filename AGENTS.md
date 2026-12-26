@@ -18,7 +18,7 @@ this repo. This file is; it loads from the worktree, and `$HOME` lacks it.
 - [`~/.claude/RUNBOOK.md`](https://github.com/mark-brannan/claude/blob/main/RUNBOOK.md) — the Claude Code
   procedures: hooks, cloud environments, PR workflows. The only runbook a hook
   or workflow change may touch.
-- `.config/yadm/bootstrap` — decrypts sops-managed secrets; keeps this file out
+- `.config/yadm/bootstrap` — decrypts sops-managed secrets; keeps this file and `CLAUDE.md` out
   of `$HOME`. Idempotent.
 - `.config/yadm/hooks/pre_commit` — the commit-time gate against credentials.
 - `.local/bin/dotfiles-triage.sh` — read-only inventory of `$HOME` vs policy.
