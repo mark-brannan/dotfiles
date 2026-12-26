@@ -20,9 +20,9 @@ absent()  { [ -e "$1" ] && bad "did not expect $1" || ok; }
 
 # --- origin, and a yadm-shaped clone of it ----------------------------------
 O="$S/origin"; git init -q -b main "$O"; mkdir -p "$O/.claude"
-echo conv > "$O/CLAUDE.md"; echo so > "$O/.claude/CLAUDE.md"; echo b > "$O/.bashrc"
+echo conv > "$O/CLAUDE.md"; echo so > "$O/.claude/CLAUDE.md"; echo b > "$O/.bashrc"; echo agents > "$O/AGENTS.md"
 mkdir -p "$O/.github/workflows"; echo w > "$O/.github/workflows/ci.yml"; echo f > "$O/.github/FUNDING.yml"
-git -C "$O" add CLAUDE.md .claude/CLAUDE.md .bashrc .github/workflows/ci.yml .github/FUNDING.yml; git -C "$O" commit -q -m init
+git -C "$O" add CLAUDE.md AGENTS.md .claude/CLAUDE.md .bashrc .github/workflows/ci.yml .github/FUNDING.yml; git -C "$O" commit -q -m init
 R="$S/repo.git"; git clone -q --bare "$O" "$R"
 G=(git --git-dir="$R")
 "${G[@]}" config core.bare false; "${G[@]}" config core.worktree "$HOME"
@@ -36,7 +36,7 @@ yadm worktree add -q "$S/old" -b old 2>/dev/null
 
 # --- what bootstrap does ----------------------------------------------------
 ln -s "$HK" "$R/hooks/post-checkout"
-(cd "$HOME" && yadm sparse-checkout set --no-cone '/*' '!/CLAUDE.md' '!/.github/' '/.github/FUNDING.yml') || bad "sparse-checkout set failed"
+(cd "$HOME" && yadm sparse-checkout set --no-cone '/*' '!/CLAUDE.md' '!/AGENTS.md' '!/.github/' '/.github/FUNDING.yml') || bad "sparse-checkout set failed"
 absent "$HOME/CLAUDE.md"; present "$HOME/.claude/CLAUDE.md"; present "$HOME/.bashrc"
 absent "$HOME/.github/workflows/ci.yml"; present "$HOME/.github/FUNDING.yml"
 [ -z "$(yadm status --short -uno)" ] && ok || bad "status not clean after install"
@@ -69,7 +69,7 @@ rm "$R/hooks/post-checkout"; (cd "$HOME" && yadm sparse-checkout disable) >/dev/
 present "$HOME/CLAUDE.md"
 cp "$HK" "$HOME/.local/bin/yadm-post-checkout.sh"
 (cd "$HOME" && sh "$BOOT") >/dev/null 2>&1 || bad "bootstrap failed"
-absent "$HOME/CLAUDE.md"; absent "$HOME/.github/workflows/ci.yml"; present "$HOME/.github/FUNDING.yml"
+absent "$HOME/CLAUDE.md"; absent "$HOME/AGENTS.md"; absent "$HOME/.github/workflows/ci.yml"; present "$HOME/.github/FUNDING.yml"
 [ "$(readlink "$R/hooks/post-checkout")" = "$HOME/.local/bin/yadm-post-checkout.sh" ] && ok || bad "bootstrap did not link the hook"
 (cd "$HOME" && sh "$BOOT") >/dev/null 2>&1 && ok || bad "second bootstrap failed"
 # A global core.hooksPath must not move where bootstrap links the hook.
