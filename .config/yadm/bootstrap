@@ -124,7 +124,7 @@ elif { [ -e "$hook" ] || [ -L "$hook" ]; } && [ "$(readlink "$hook")" != "$hook_
 elif ln -sf "$hook_src" "$hook" && (cd "$HOME" && yadm sparse-checkout set --no-cone '/*' '!/CLAUDE.md' '!/AGENTS.md' '!/.github/' '/.github/FUNDING.yml'); then
   echo "==> CLAUDE.md, AGENTS.md and .github/ kept out of \$HOME; worktree hook linked"
 else
-  echo "    keeping CLAUDE.md, AGENTS.md and .github/ out of \$HOME failed; both stay" >&2
+  echo "    keeping CLAUDE.md, AGENTS.md and .github/ out of \$HOME failed; all three stay" >&2
 fi
 
 # The workshop repo (CAD tooling) puts `shop` on PATH; every box gets it,
