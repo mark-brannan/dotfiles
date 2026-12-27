@@ -2,8 +2,11 @@
 # Every hook name in this directory links here; `git config --global
 # core.hooksPath ~/.githooks` makes git call it in every repo, agents' too.
 #
+# Every pre-commit starts with checks/agents_md.py, listed or not: it
+# gates itself on the origin being github.com/mark-brannan/*.
+#
 # A global hooksPath makes git ignore each repo's own .git/hooks, so this
-# runs the repo's own hook first (pre-commit framework, git-lfs and the rest
+# then runs the repo's own hook (pre-commit framework, git-lfs and the rest
 # keep working), then, for pre-commit and pre-push only, the shared checks
 # the repo lists in its tracked .githooks-checks file, one name per line:
 #
@@ -20,6 +23,8 @@
 # `GIT_CONFIG_GLOBAL=/dev/null pre-commit install` installs it, and this runs it.
 hook=${0##*/}
 here=${0%/*}
+
+[ "$hook" != pre-commit ] || python3 "$here/checks/agents_md.py" || exit 1
 
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=
 own=

@@ -59,6 +59,10 @@ class DispatchTest(unittest.TestCase):
             with open(os.path.join(self.hooks, "checks", script), "w") as f:
                 f.write(body)
 
+        # Runs on every pre-commit; a no-op here, where origin is a local path.
+        shutil.copy2(os.path.join(GITHOOKS, "checks", "agents_md.py"),
+                     os.path.join(self.hooks, "checks"))
+
         self.log = os.path.join(self.tmp, "log")
         gitconfig = os.path.join(self.tmp, "gitconfig")
         with open(gitconfig, "w") as f:

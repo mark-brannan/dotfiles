@@ -93,8 +93,11 @@ Its runbook is [RUNBOOK.md there](https://github.com/mark-brannan/claude/blob/ma
 
 ## Shared git hooks
 
-[`.githooks/dispatch`](.githooks/dispatch) gets every hook, runs the repo's
-own, then the checks its `.githooks-checks` lists if
+[`.githooks/dispatch`](.githooks/dispatch) gets every hook. A commit in any
+`mark-brannan/*` repo is first refused unless its project instructions live in
+`AGENTS.md` and `CLAUDE.md` only imports them
+([`agents_md.py`](.githooks/checks/agents_md.py)). It then runs the repo's
+own hook, then the checks its `.githooks-checks` lists if
 [`trusted-repos`](.config/githooks/trusted-repos) names its origin.
 
 ## Session continuity hooks
