@@ -55,9 +55,10 @@ def state_dir():
 
 # Where a job's GH_TOKEN comes from: (file under ~/.config/secrets, key in it). Jobs
 # not named take the default; state-push pushes to the state repo, so it takes the
-# token made for that.
+# token made for that. None: the job runs with no GH_TOKEN. needs-a-hand may start
+# Claude's background service, whose every later session would inherit it and post as the user.
 DEFAULT_TOKEN = ("github-token.env", "GITHUB_PERSONAL_ACCESS_TOKEN")
-JOB_TOKENS = {"state-push": ("SCRATCH_PUSH_TOKEN.env", "SCRATCH_PUSH_TOKEN")}
+JOB_TOKENS = {"state-push": ("SCRATCH_PUSH_TOKEN.env", "SCRATCH_PUSH_TOKEN"), "needs-a-hand": None}
 
 
 def job_gh_token(name):
@@ -315,7 +316,9 @@ def cmd_run(args):
     env = dict(os.environ)
     h = str(home())
     env["PATH"] = f"{h}/.claude/bin:{h}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/opt/local/bin"
-    if not env.get("GH_TOKEN"):
+    if JOB_TOKENS.get(name, DEFAULT_TOKEN) is None:
+        env.pop("GH_TOKEN", None)
+    elif not env.get("GH_TOKEN"):
         token = job_gh_token(name)
         if token:
             env["GH_TOKEN"] = token

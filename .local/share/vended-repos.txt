@@ -5,6 +5,7 @@ coastlines
 colregs
 colregs-engine
 colregs-mcp
+complexity
 languette
 nav-wright
 portolani
