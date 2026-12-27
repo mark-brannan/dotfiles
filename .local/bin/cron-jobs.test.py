@@ -214,6 +214,17 @@ class Run(Base):
         self.jobs("run", "hi", GH_TOKEN="from-env")
         self.assertIn("tok=from-env\n", self.state("hi.log").read_text())
 
+    def test_needs_a_hand_never_gets_a_gh_token(self):
+        self.write_list("needs-a-hand 1m * * * * *  echo \"tok=${GH_TOKEN:-none}\"\n")
+        sec = self.home / ".config" / "secrets"
+        sec.mkdir()
+        (sec / "github-token.env").write_text("GITHUB_PERSONAL_ACCESS_TOKEN=read_x\n")
+        for env in ({}, {"GH_TOKEN": "from-env"}):
+            with self.subTest(env=env):
+                self.jobs("run", "needs-a-hand", **env)
+                log = self.state("needs-a-hand.log").read_text().splitlines()
+                self.assertEqual([l for l in log if l.startswith("tok=")][-1], "tok=none")
+
     def test_timeout_kills_the_process_group(self):
         marker = self.home / "survived"
         self.write_list(f"slow 1s * * * * *  (sleep 3; touch {marker}) & sleep 30\n")
