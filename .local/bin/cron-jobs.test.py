@@ -199,6 +199,22 @@ class Run(Base):
         log = self.state("hi.log").read_text()
         self.assertIn(f"{self.home}\n{self.home}/.claude/bin:{self.home}/.local/bin:", log)
 
+    def test_claude_gets_a_temp_folder_of_the_users_own(self):
+        self.write_list("hi 1m * * * * *  [ -O \"$CLAUDE_CODE_TMPDIR\" ] && echo \"tmp=$CLAUDE_CODE_TMPDIR\"\n")
+        self.jobs("run", "hi")
+        self.assertIn(f"tmp={self.home}/.local/state/claude-tmpdir\n", self.state("hi.log").read_text())
+        self.jobs("run", "hi", CLAUDE_CODE_TMPDIR=f"{self.home}/other")
+        self.assertIn(f"tmp={self.home}/other\n", self.state("hi.log").read_text())
+
+    def test_a_temp_folder_that_cannot_be_made_stops_no_job(self):
+        self.write_list("hi 1m * * * * *  echo ran\n")
+        (self.home / "file").write_text("")
+        r = self.jobs("run", "hi", CLAUDE_CODE_TMPDIR=f"{self.home}/file/tmp")
+        self.assertEqual(r.returncode, 0)
+        log = self.state("hi.log").read_text()
+        self.assertIn("\nnote: no Claude temp folder: ", log)
+        self.assertIn("\nran\n", log)
+
     def test_gh_token_from_the_secrets(self):
         self.write_list("hi 1m * * * * *  echo \"tok=${GH_TOKEN:-none}\"\nstate-push 1m * * * * *  echo \"tok=${GH_TOKEN:-none}\"\n")
         self.jobs("run", "hi")
