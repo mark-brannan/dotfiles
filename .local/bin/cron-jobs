@@ -319,7 +319,11 @@ def cmd_run(args):
     # As in .bashrc, which cron never reads: claude refuses to start when /tmp/claude-<uid> is not
     # the user's, and Docker makes it as root at boot for a container bound to a path under it.
     env.setdefault("CLAUDE_CODE_TMPDIR", f"{h}/.local/state/claude-tmpdir")
-    Path(env["CLAUDE_CODE_TMPDIR"]).mkdir(mode=0o700, parents=True, exist_ok=True)
+    no_tmp = ""
+    try:
+        Path(env["CLAUDE_CODE_TMPDIR"]).mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as e:  # only Claude needs it: every other job still runs
+        no_tmp = f"note: no Claude temp folder: {e}\n"
     if JOB_TOKENS.get(name, DEFAULT_TOKEN) is None:
         env.pop("GH_TOKEN", None)
     elif not env.get("GH_TOKEN"):
@@ -333,6 +337,7 @@ def cmd_run(args):
         out.write(f"=== {started} {name}\n".encode())
         for prob in problems:
             out.write(f"note: skipped a bad line in the list: {prob}\n".encode())
+        out.write(no_tmp.encode())
         out.flush()
         p = subprocess.Popen(["sh", "-c", job["command"]], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=subprocess.STDOUT, env=env, cwd=h, start_new_session=True)
