@@ -328,12 +328,19 @@ class RealChecksTest(unittest.TestCase):
             f.write("""#!/usr/bin/env bash
 [ "$1" = info ] && exit 0
 vars=()
+mounts=()
 while [ "$1" != -- ]; do
     case $1 in
         -e) vars+=("$2"); shift ;;
+        -v) mounts+=("${2%%%%:*}"); shift ;;
         -w) cd "$2"; shift ;;
     esac
     shift
+done
+for p in "$PWD" "${vars[@]#*=}"; do
+    case $p in /*) ;; *) continue ;; esac
+    ok=; for m in "${mounts[@]}"; do case $p/ in "$m"/*) ok=1 ;; esac; done
+    [ -n "$ok" ] || { echo "not mounted: $p" >&2; exit 1; }
 done
 env -i PATH="$PATH" GIT_CONFIG_GLOBAL=/dev/null "${vars[@]}" git diff --cached >"%s"
 """ % seen)

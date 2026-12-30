@@ -71,6 +71,7 @@ index="$(git rev-parse --path-format=absolute --git-path index)"
 # Read-only and with no network: on a yadm commit the work tree is all of $HOME.
 mounts=(-v "$PWD:$PWD:ro")
 case "$common/" in "$PWD"/*) ;; *) mounts+=(-v "$common:$common:ro") ;; esac
+case "$index" in "$PWD"/* | "$common"/*) ;; *) mounts+=(-v "$index:$index:ro") ;; esac
 exec docker run --rm --network none "${mounts[@]}" -w "$PWD" \
     -e "GIT_DIR=$gitdir" -e "GIT_WORK_TREE=$PWD" -e "GIT_INDEX_FILE=$index" -- "$IMAGE" \
     git --pre-commit --redact --staged --verbose ${config_args[@]+"${config_args[@]}"}
