@@ -98,7 +98,9 @@ Its runbook is [RUNBOOK.md there](https://github.com/mark-brannan/claude/blob/ma
 `AGENTS.md` and `CLAUDE.md` only imports them
 ([`agents_md.py`](.githooks/checks/agents_md.py)). It then runs the repo's
 own hook, then the checks its `.githooks-checks` lists if
-[`trusted-repos`](.config/githooks/trusted-repos) names its origin.
+[`trusted-repos`](.config/githooks/trusted-repos) names its origin. This repo
+lists `gitleaks` ([`.githooks-checks`](.githooks-checks)), so its commits, by
+`yadm` or `git`, are scanned by gitleaks as well as by `pre_commit`'s patterns.
 
 ## Session continuity hooks
 
