@@ -62,4 +62,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
     [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 fi
 
-export PATH="$HOME/.elan/bin:$PATH"
+# Lean's toolchain manager, installed by elan-init.sh
+if [ -d "$HOME/.elan/bin" ] ; then
+    PATH="$HOME/.elan/bin:$PATH"
+fi
