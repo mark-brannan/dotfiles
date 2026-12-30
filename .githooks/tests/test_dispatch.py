@@ -313,6 +313,83 @@ class RealChecksTest(unittest.TestCase):
         self.assertEqual(args[args.index("--") + 1], pin)
         self.assertNotIn("example.invalid/hostile:latest", args)
 
+    def test_gitleaks_container_sees_what_is_being_committed(self):
+        # A stand-in docker that does what a container does: drops the
+        # environment, keeps the -e values, and asks git what is staged.
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        bin_dir = os.path.join(tmp, "bin")
+        hooks = os.path.join(tmp, "hooks")
+        os.makedirs(bin_dir)
+        os.makedirs(hooks)
+        seen = os.path.join(tmp, "seen")
+        docker = os.path.join(bin_dir, "docker")
+        with open(docker, "w") as f:
+            f.write("""#!/usr/bin/env bash
+[ "$1" = info ] && exit 0
+vars=()
+mounts=()
+while [ "$1" != -- ]; do
+    case $1 in
+        -e) vars+=("$2"); shift ;;
+        -v) mounts+=("${2%%%%:*}"); shift ;;
+        -w) cd "$2"; shift ;;
+    esac
+    shift
+done
+for p in "$PWD" "${vars[@]#*=}"; do
+    case $p in /*) ;; *) continue ;; esac
+    ok=; for m in "${mounts[@]}"; do case $p/ in "$m"/*) ok=1 ;; esac; done
+    [ -n "$ok" ] || { echo "not mounted: $p" >&2; exit 1; }
+done
+env -i PATH="$PATH" GIT_CONFIG_GLOBAL=/dev/null "${vars[@]}" git diff --cached >"%s"
+""" % seen)
+        os.chmod(docker, 0o755)
+        hook = os.path.join(hooks, "pre-commit")
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\nexec bash '%s'\n" % os.path.join(GITHOOKS, "checks", "gitleaks_precommit.sh"))
+        os.chmod(hook, 0o755)
+        base = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        base.update(PATH=bin_dir + os.pathsep + base["PATH"], GIT_CONFIG_GLOBAL="/dev/null",
+                    GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+
+        for how in ("staged", "commit -a", "commit path", "linked worktree", "separate git dir"):
+            with self.subTest(how):
+                work = os.path.join(tmp, how.replace(" ", "-"))
+                os.makedirs(work)
+                env = dict(base)
+
+                def git(*args):
+                    subprocess.run(["git", *args], cwd=work, env=env, check=True, capture_output=True)
+
+                if how == "separate git dir":
+                    # Inside the work tree, under a name git will not discover.
+                    env.update(GIT_DIR=os.path.join(work, "data.git"), GIT_WORK_TREE=work)
+                git("init", "-q")
+                with open(os.path.join(work, "f"), "w") as f:
+                    f.write("old\n")
+                git("add", "f")
+                git("commit", "-q", "-m", "base")
+                if how == "linked worktree":
+                    other = work + "-wt"
+                    git("worktree", "add", "-q", other, "-b", "b")
+                    work = other
+                with open(os.path.join(work, "f"), "a") as f:
+                    f.write("planted-line\n")
+                args = ["-c", "core.hooksPath=" + hooks, "commit", "-q", "-m", "m"]
+                if how == "commit -a":
+                    args.append("-a")
+                elif how == "commit path":
+                    args += ["--", "f"]
+                else:
+                    git("add", "f")
+                if os.path.exists(seen):
+                    os.remove(seen)
+                git(*args)
+                with open(seen) as f:
+                    self.assertIn("+planted-line", f.read())
+
 
 if __name__ == "__main__":
     unittest.main()
