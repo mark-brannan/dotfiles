@@ -4,7 +4,8 @@
 # with the edits kept in the stash; a diverged clone left alone; a plugin
 # update that fails, named; the crontab left to cron-jobs install; self-check
 # after a ~/.claude move, with rollback and hold, and the two states that need a
-# hand (reset refused, self-check unable to run) exiting 10 with a stderr line. Run: sh .local/bin/dotfiles-sync.test.sh
+# hand (reset refused, self-check unable to run) exiting 10 with a stderr line;
+# drift in $HOME, reported after a grace period and left as found. Run: sh .local/bin/dotfiles-sync.test.sh
 # Fake homes and local bare repos, ~2 s wall, one core, no network.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"; SYNC="$HERE/dotfiles-sync.sh"
@@ -166,5 +167,45 @@ echo x > "$U/BROKEN"; cur | sed 's/"a": [0-9]*,/"a": 16,/' > "$U/settings.json";
 syncl; eq "$(git -C "$C" rev-parse HEAD)" "$good" "T16 put back"; eq "$rc" 0 "T16 put back is not loud: exit"; eq "$err" "" "T16 put back is not loud: stderr"
 has 'held at .*; skipped your edits to settings.json: they conflicted with upstream and are in git stash' "$out" "T16 hold and stash both named"
 unset CLAUDE_CODE_SESSION_ID
+
+# T17-T20: drift in $HOME. age: make every standing drift older than the grace
+D="$H/.local/state/dotfiles-sync/drift"
+age() { sed 's/^[0-9]*/1000/' "$D" > "$D.aged"; mv "$D.aged" "$D"; }
+
+# T17: clean: nothing to report, and an untracked file no shell reads at startup is none
+echo x > "$H/.bash_logout"; echo x > "$H/.bash_history"
+syncl; eq "$rc" 0 "T17 clean: exit"; eq "$err" "" "T17 clean: stderr"; eq "$(cat "$D")" "" "T17 nothing standing"
+
+# T18: a tracked file differs from HEAD: quiet within the grace, then named on every run, left as found
+echo 'edited by an installer' >> "$H/settings.json"; want=$(cat "$H/settings.json")
+syncl; eq "$rc" 0 "T18 within grace: exit"; eq "$err" "" "T18 within grace: stderr"
+age; syncl; eq "$rc" 10 "T18 past grace: needs a hand"
+eq "$err" 'dotfile drift: ~/settings.json differs from HEAD (yadm diff HEAD -- settings.json)' "T18 one line"
+syncl; eq "$rc" 10 "T18 still standing"; eq "$(cut -f1 "$D")" 1000 "T18 first-seen kept across runs"
+eq "$(cat "$H/settings.json")" "$want" "T18 not reverted"
+Y checkout -q HEAD -- settings.json
+syncl; eq "$rc" 0 "T18 fixed: exit"; eq "$(cat "$D")" "" "T18 fixed: forgotten"
+
+# T19: untracked startup files: each its own line; a staged edit is drift too
+: > "$H/.bash_profile"; echo x > "$H/.bash_login"; echo x > "$H/.zlogin"
+syncl; eq "$rc" 0 "T19 within grace"
+age; syncl; eq "$rc" 10 "T19 needs a hand"
+has '^dotfile drift: ~/.bash_profile is untracked and can make bash login shells skip ~/.profile$' "$err" "T19 bash_profile, though empty"
+has '^dotfile drift: ~/.bash_login is untracked and can make' "$err" "T19 bash_login"
+has '^dotfile drift: ~/.zlogin is an untracked shell startup file$' "$err" "T19 zlogin"
+eq "$(printf '%s\n' "$err" | wc -l | tr -d ' ')" 3 "T19 those three only"
+[ -e "$H/.bash_profile" ] && ok || bad "T19 left in place"
+rm "$H/.bash_profile" "$H/.bash_login" "$H/.zlogin"
+echo staged >> "$H/settings.json"; Y add settings.json; syncl; age; syncl
+has 'settings.json differs from HEAD' "$err" "T19 a staged edit counts"
+Y reset -q --hard HEAD
+
+# T20: a link to a tracked file (a yadm alternate) is tracked; yadm unable to compare is said
+ln -s settings.json "$H/.zprofile"; syncl; eq "$(cat "$D")" "" "T20 alternate link is no drift"; rm "$H/.zprofile"
+mv "$H/.local/bin/yadm" "$W/yadm.real"
+printf '#!/bin/sh\ncase "$*" in *"diff --name-only HEAD"*) exit 1 ;; esac\nexec "%s" "$@"\n' "$W/yadm.real" > "$H/.local/bin/yadm"; chmod +x "$H/.local/bin/yadm"
+syncl; age; syncl; eq "$rc" 10 "T20 loud"
+has '^dotfile drift: yadm could not compare' "$err" "T20 named"
+mv "$W/yadm.real" "$H/.local/bin/yadm"
 
 echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]

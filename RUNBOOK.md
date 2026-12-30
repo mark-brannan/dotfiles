@@ -143,6 +143,11 @@ Verify, after the next five-minute mark:
 `skipped:` names what to fix; a job's output is in `~/.local/state/jobs/<name>.log`.
 No runs at all: on WSL, `systemctl is-active cron`.
 
+`dotfile drift:` names a file that changed in `$HOME` outside a commit; nothing
+was reverted. Read it (`yadm diff HEAD -- FILE`, or `cat` an untracked one), then
+keep it through a PR, or undo it: `yadm checkout HEAD -- FILE`, or move an
+untracked file aside. `dotfiles-sync.sh` run once should then exit 0.
+
 ## Set up a Mac
 
 `uname -m`: `arm64` uses Homebrew, `x86_64` MacPorts, because Homebrew may not work properly on Intel. Both may be installed.
