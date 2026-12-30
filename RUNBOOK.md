@@ -28,6 +28,7 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 - [`yadm status` shows a permanent typechange](#yadm-status-shows-a-permanent-typechange)
 - [A pull refuses: local changes would be overwritten](#a-pull-refuses-local-changes-would-be-overwritten)
 - [dotsync aborts: untracked files would be overwritten](#dotsync-aborts-untracked-files-would-be-overwritten)
+- [Needs a hand: `dotfile drift:`](#needs-a-hand-dotfile-drift)
 - [Nothing decrypts on a new machine](#nothing-decrypts-on-a-new-machine)
 - [A dev server in WSL2 is unreachable from any other device](#a-dev-server-in-wsl2-is-unreachable-from-any-other-device)
 
@@ -435,6 +436,17 @@ done < "$work/blockers"
 Then `dotsync`; verify with `yadm status --short` and `yadm diff @{u} --stat`,
 both silent. Keep `$work/untracked.tar` for a day: it is the only copy of
 anything you chose not to restore.
+
+## Needs a hand: `dotfile drift:`
+
+`dotfile drift:` names a file that changed in `$HOME` outside a commit; nothing
+was reverted. Read it (`yadm diff HEAD -- FILE`, or `cat` an untracked one), then
+keep it through a PR, or undo it: `yadm checkout HEAD -- FILE`, or move an
+untracked file aside.
+
+Verify: `~/.local/bin/dotfiles-sync.sh; echo $?` prints `0` and no
+`dotfile drift:` line. Kept through a PR: the same check, run after the PR has
+merged and the next sync has run.
 
 ## Nothing decrypts on a new machine
 
