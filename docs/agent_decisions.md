@@ -72,3 +72,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261220t052710z
 - prt-requests runs every two hours, not hourly: half the API cost Undo: change the cron field ([#630](https://github.com/mark-brannan/dotfiles/pull/630))
+
+### 20261230t105610z
+- dotfile drift report: 15 min grace; .bash_logout, .zlogout and .bash_aliases not reported ([#651](https://github.com/mark-brannan/dotfiles/pull/651))
