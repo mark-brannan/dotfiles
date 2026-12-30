@@ -316,6 +316,10 @@ def cmd_run(args):
     env = dict(os.environ)
     h = str(home())
     env["PATH"] = f"{h}/.claude/bin:{h}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/opt/local/bin"
+    # As in .bashrc, which cron never reads: claude refuses to start when /tmp/claude-<uid> is not
+    # the user's, and Docker makes it as root at boot for a container bound to a path under it.
+    env.setdefault("CLAUDE_CODE_TMPDIR", f"{h}/.local/state/claude-tmpdir")
+    Path(env["CLAUDE_CODE_TMPDIR"]).mkdir(mode=0o700, parents=True, exist_ok=True)
     if JOB_TOKENS.get(name, DEFAULT_TOKEN) is None:
         env.pop("GH_TOKEN", None)
     elif not env.get("GH_TOKEN"):
