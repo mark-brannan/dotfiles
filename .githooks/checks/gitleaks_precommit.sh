@@ -60,8 +60,17 @@ fi
 # A linked worktree keeps its git dir outside $PWD, so that is mounted too.
 # The ${x[@]+...} form is for bash before 4.4, where set -u calls an empty
 # array unbound.
-gitdir="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
-mounts=(-v "$PWD:$PWD")
-case "$gitdir/" in "$PWD"/*) ;; *) mounts+=(-v "$gitdir:$gitdir") ;; esac
-exec docker run --rm "${mounts[@]}" -w "$PWD" -- "$IMAGE" \
+#
+# The container starts with a clean environment, so git in it is told what
+# git told this hook. Without that, `commit -a` and `commit <path>` are
+# scanned against the wrong index, and a git dir kept apart from its work
+# tree (yadm) is not found at all; all three passed with nothing scanned.
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+gitdir="$(git rev-parse --absolute-git-dir)"
+index="$(git rev-parse --path-format=absolute --git-path index)"
+# Read-only and with no network: on a yadm commit the work tree is all of $HOME.
+mounts=(-v "$PWD:$PWD:ro")
+case "$common/" in "$PWD"/*) ;; *) mounts+=(-v "$common:$common:ro") ;; esac
+exec docker run --rm --network none "${mounts[@]}" -w "$PWD" \
+    -e "GIT_DIR=$gitdir" -e "GIT_WORK_TREE=$PWD" -e "GIT_INDEX_FILE=$index" -- "$IMAGE" \
     git --pre-commit --redact --staged --verbose ${config_args[@]+"${config_args[@]}"}
