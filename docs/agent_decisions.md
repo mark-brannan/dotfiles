@@ -75,3 +75,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261230t105610z
 - dotfile drift report: 15 min grace; .bash_logout, .zlogout and .bash_aliases not reported ([#651](https://github.com/mark-brannan/dotfiles/pull/651))
+
+### 20261230t105821z
+- elan PATH entry not mirrored to .zshenv Undo: add the same guarded block to .zshenv ([#650](https://github.com/mark-brannan/dotfiles/pull/650))
