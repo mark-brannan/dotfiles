@@ -87,7 +87,7 @@ Its runbook is [RUNBOOK.md there](https://github.com/mark-brannan/claude/blob/ma
   | Cloud and service keys outside the secrets list | wherever the tool keeps them | unsorted; `dotfiles-triage.sh` lists them |
 * **Tool config that a tool rewrites lives outside git.** `~/.npmrc` is the case
   in point: npm overwrites it with an auth token on every login, so the settings
-  live in `.profile`/`.zshenv` as `NPM_CONFIG_*` and the file itself is ignored.
+  live in `.profile` as `NPM_CONFIG_*` and the file itself is ignored.
   (A host that hasn't pulled since that change needs
   [a migration step](RUNBOOK.md#a-pull-refuses-local-changes-would-be-overwritten).)
 

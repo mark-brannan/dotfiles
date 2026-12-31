@@ -77,7 +77,7 @@ jobs:
           # POSIX sh scripts (see CLAUDE.md: bootstrap, pre_commit run where
           # bash may not be what /bin/sh points at) get -s sh; everything
           # else here is bash-shebanged and checked as such.
-          shellcheck --severity=warning -s sh .config/yadm/bootstrap .config/yadm/hooks/pre_commit .githooks/dispatch
+          shellcheck --severity=warning -s sh .config/yadm/bootstrap .config/yadm/hooks/pre_commit .githooks/dispatch .profile .local/bin/shell-parity
           shellcheck --severity=warning .local/bin/*.sh
           shellcheck --severity=warning -x .githooks/checks/*.sh
 
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: sudo apt-get update -q && sudo apt-get install -y -q jq
+      - run: sudo apt-get update -q && sudo apt-get install -y -q jq zsh
       - name: Run every test suite in parallel
         run: |
           set -euo pipefail
