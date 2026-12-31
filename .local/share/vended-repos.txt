@@ -6,6 +6,7 @@ colregs
 colregs-engine
 colregs-mcp
 complexity
+crankenstein
 languette
 nav-wright
 portolani
