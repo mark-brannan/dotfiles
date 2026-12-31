@@ -321,6 +321,13 @@ class RealList(Base):
         for name, body in (("paced-run", paced), ("project-dashboard", f'echo "$*" >> "$HOME/page"; {dashboard}')):
             (bin_ / name).write_text(f"#!/bin/sh\n{body}\n")
             (bin_ / name).chmod(0o755)
+        # The job's own script, for real, over a stand-in for ~/.claude/lib that knows no state repo.
+        for path in (".local/bin", ".claude/lib"):
+            (self.home / path).mkdir(parents=True, exist_ok=True)
+        commit = self.home / ".local/bin/dashboard-commit"
+        if not commit.exists():
+            commit.symlink_to(SCRIPT.parent / "dashboard-commit")
+        (self.home / ".claude/lib/state.py").write_text("def state_repo():\n    return None\n")
         return self.jobs("run", "paced-run-complexity").returncode
 
     def test_the_page_is_written_after_every_paced_run_which_keeps_its_exit(self):
@@ -336,12 +343,15 @@ class RealList(Base):
         self.assertTrue((self.home / "ended").exists(), "the run was killed before it could record its end")
         self.assertEqual((self.home / "page").read_text(), "complexity\n")
 
-    def test_the_page_path_is_not_listed_as_a_thing_that_needs_a_hand(self):
+    def test_a_failed_commit_keeps_the_runs_exit_and_does_not_list_the_page_path(self):
         dashboard = 'echo "/x/README.md"; echo "page trouble" >&2'
-        self.assertEqual(self.paced_run("exit 10", dashboard), 10)
+        for code in (0, 10):
+            with self.subTest(code=code):
+                self.assertEqual(self.paced_run(f"exit {code}", dashboard), code)
         log = (self.home / ".local/state/jobs/paced-run-complexity.log").read_text()
         self.assertNotIn("/x/README.md", log)
         self.assertIn("page trouble\n", log)
+        self.assertIn("dashboard-commit: no state repo", log)
 
 
 class Status(Base):
