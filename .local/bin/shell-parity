@@ -1,0 +1,31 @@
+#!/bin/sh
+# shell-parity — compare what login bash, login zsh and `ssh host cmd` zsh find.
+# POSIX sh. Read-only. Each shell starts from a bare environment.
+# Prints the differences; exits 1 if there are any, 2 if there is nothing to compare.
+set -u
+command -v bash >/dev/null && command -v zsh >/dev/null || {
+    echo "shell-parity: needs both bash and zsh; nothing compared" >&2
+    exit 2
+}
+# shellcheck disable=SC2016  # expanded by the shell under test
+probe='for t in gh claude uv node npm python3 bash sops flock gtimeout ffmpeg openscad shop orca-slicer lake worklist; do
+    echo "$t: $(command -v "$t")"
+done
+for v in SOPS_AGE_KEY_FILE CLAUDE_CODE_TMPDIR NPM_CONFIG_PREFIX NPM_CONFIG_PACKAGE_LOCK GITHUB_USERNAME; do
+    echo "$v=$(printenv "$v")"
+done'
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+
+run() { env -i HOME="$HOME" USER="${USER:-}" PATH="${PARITY_PATH:-/usr/bin:/bin}" "$@" "$probe" </dev/null; }
+
+run bash -lc >"$tmp/bash"
+status=0
+for flag in -lc -c; do
+    run zsh "$flag" >"$tmp/zsh"
+    diff "$tmp/bash" "$tmp/zsh" >"$tmp/diff" && continue
+    echo "bash -lc (<) and zsh $flag (>) differ:"
+    cat "$tmp/diff"
+    status=1
+done
+exit "$status"

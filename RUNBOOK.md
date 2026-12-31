@@ -14,6 +14,7 @@ plaintext, a lost key — are known gaps; a guessed procedure is worse than none
 - [Set up a new machine](#set-up-a-new-machine)
 - [Set up a Mac](#set-up-a-mac)
 - [Machine dependencies by layer](#machine-dependencies-by-layer)
+- [Compare bash and zsh on a machine](#compare-bash-and-zsh-on-a-machine)
 - [Prune old local branches](#prune-old-local-branches)
 - [Move ~/.claude to its own clone](#move-claude-to-its-own-clone)
 - [Check ~/.claude](#check-claude)
@@ -221,6 +222,28 @@ only where that repo is deployed; a guess is marked.
 - **space-weather** (jobs on NucBoxK12 only): `node` at `/usr/bin/node`, as `~/.config/jobs` hard-codes. `node` is required everywhere (workshop's support-fins, `npm-publish-bg`).
 - **Reaching NucBoxK12**: `tailscale` (the box has no resolvable `.local` name from a Mac) and `ssh`. `tailscale` is an app on a Mac; not in deps.list.
 - **Andon cords**: see the andon cord section of mark-brannan/claude's RUNBOOK. Each cord is a per-machine symlink into `~/.config/andon/cords/`, made by hand; nothing checks that it exists or can run.
+
+## Compare bash and zsh on a machine
+
+PATH and exported variables go in `~/.profile`, in POSIX sh; `.zprofile` and
+`.zshenv` only load it. After changing it, and on a Mac after an installer has run:
+
+```bash
+~/.local/bin/shell-parity; echo $?   # prints only 0
+```
+
+Lines above the number name what one shell finds and the other does not. An
+installer that added its own line to `.zprofile`: put the directory in `~/.profile`
+instead, then `yadm checkout -- ~/.zprofile`.
+
+Differences that stay:
+
+| | Mac | Linux, WSL |
+|---|---|---|
+| Shell Claude Code runs commands in | zsh: `$x` is one word; a wildcard with no match is an error | bash: `$x` splits; an unmatched wildcard is passed as typed |
+| `sed -i`, `date -d`, `stat -c` | BSD tools: other flags | GNU |
+| `timeout` | `gtimeout` is the one always there | `timeout` |
+| Plain `ssh host cmd` | full PATH, from `.zshenv` | the system PATH only |
 
 ## Prune old local branches
 

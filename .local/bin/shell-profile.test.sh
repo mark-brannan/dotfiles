@@ -1,0 +1,58 @@
+#!/bin/sh
+# Tests for .profile, .zprofile, .zshenv and shell-parity: the same environment
+# in every shell, nothing printed, no repeats in PATH, ~/.claude/bin first.
+# Run: sh .local/bin/shell-profile.test.sh   (~1 s, no network, an invented HOME)
+# A shell this machine lacks is skipped by name; CI has all of them.
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."
+pass=0; fail=0; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+ok()  { pass=$((pass+1)); }
+bad() { fail=$((fail+1)); echo "FAIL: $1"; }
+eq()  { [ "$1" = "$2" ] && ok || bad "$3: expected '$2', got '$1'"; }
+have() { command -v "$1" >/dev/null 2>&1 || { echo "skipped: no $1 here"; return 1; }; }
+
+# A space in HOME, so a missing quote shows.
+H="$W/a home"; B="$H/.claude/bin:$H/.local/bin:$H/bin:$H/.elan/bin:$H/.npm-global/bin"
+mkdir -p "$H/.claude/bin" "$H/.local/bin" "$H/bin" "$H/.elan/bin" "$H/.npm-global/bin" "$H/.config/sops/age"
+: > "$H/.config/sops/age/keys.txt"
+cp "$ROOT/.profile" "$ROOT/.zprofile" "$ROOT/.zshenv" "$H/"
+printf 'case $- in *i*) ;; *) return ;; esac\n' > "$H/.bashrc"
+for c in "$H/.claude/bin/gh" "$H/.local/bin/gh"; do printf '#!/bin/sh\n' > "$c"; chmod +x "$c"; done
+
+BASE=/usr/bin:/bin
+Z=$(command -v zsh) && case "$Z" in /usr/bin/*|/bin/*) ;; *) BASE="${Z%/*}:$BASE" ;; esac
+clean() { env -i HOME="$H" PATH="$BASE" "$@" 2>&1; }
+# shellcheck disable=SC2016  # expanded by the shell under test
+SHOW='echo "$PATH"; echo "$PATH" | tr : "\n" | grep "^$HOME" | sort | uniq -d; command -v gh; echo "$SOPS_AGE_KEY_FILE $CLAUDE_CODE_TMPDIR $NPM_CONFIG_PREFIX"; command -v path_remove path_prepend path_append; :'
+REF=""
+same() { # label, command... : the first shell sets the reference
+  label=$1; shift; out=$(clean "$@" "$SHOW")
+  rest=$(echo "$out" | sed 1d)  # the system's own files add to the end of PATH
+  if [ -z "$REF" ]; then REF=$rest; else eq "$rest" "$REF" "$label"; fi
+  case "$out" in "$B:"*) ok ;; *) bad "$label: PATH does not start with our directories in order: $out" ;; esac
+  eq "$(echo "$out" | sed -n 2p)" "$H/.claude/bin/gh" "$label: gh is the wrapper"
+}
+# shellcheck disable=SC2016
+twice='. "$HOME/.profile"; . "$HOME/.profile"; '
+have dash && { SAVED=$SHOW; SHOW="$twice$SAVED"; same "dash, read twice" dash -c; SHOW=$SAVED; }
+have bash && same "bash -lc" bash -lc
+if have zsh; then
+  same "zsh -lc" zsh -lc
+  same "zsh -c" zsh -c
+  # .profile's sh mode must not leak into the zsh that read it
+  # shellcheck disable=SC2016
+  eq "$(clean zsh -lc 'emulate; x="a b"; print -l $x')" "$(printf 'zsh\na b')" "zsh stays zsh"
+  # a PATH set on purpose survives a zsh started below a login shell
+  # shellcheck disable=SC2016
+  eq "$(clean zsh -lc 'PATH=/guard:$PATH zsh -c "print \${PATH%%:*}"')" /guard "nested zsh -c keeps PATH"
+fi
+
+if have bash && have zsh; then
+  parity() { HOME="$H" PARITY_PATH="$BASE" sh "$HERE/shell-parity"; }
+  out=$(parity 2>&1); eq "$? $out" "0 " "shell-parity: silent when the shells agree"
+  echo 'export CLAUDE_CODE_TMPDIR=/elsewhere' >> "$H/.zprofile"
+  out=$(parity 2>&1); eq "$?" 1 "shell-parity: exits 1 on a difference"
+  case "$out" in *"zsh -lc"*"> CLAUDE_CODE_TMPDIR=/elsewhere"*) ok ;; *) bad "shell-parity names the difference: $out" ;; esac
+fi
+
+echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]

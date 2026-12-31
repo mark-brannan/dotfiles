@@ -145,6 +145,9 @@ if [ -d "$HOME/.rbenv" ]; then
     eval "$(rbenv init -)"
 fi
 
+# nvm completions, where it is installed; .profile loads nvm itself
+[ -s "$HOME/.nvm/bash_completion" ] && . "$HOME/.nvm/bash_completion"
+
 # Docker Desktop adds this on macOS; there is no such file on Linux.
 [ -r "$HOME/.docker/init-bash.sh" ] && . "$HOME/.docker/init-bash.sh"
 
@@ -181,7 +184,6 @@ for _secret_file in "$HOME"/.config/secrets/*.env; do
     [ -r "$_secret_file" ] && . "$_secret_file"
 done
 unset _secret_file
-export CLAUDE_CODE_TMPDIR="$HOME/.local/state/claude-tmpdir"
 
 # CLAUDE_CODE_OAUTH_TOKEN and GITHUB_PERSONAL_ACCESS_TOKEN stay out of the
 # general environment (see the excluded loop above) and are exported only

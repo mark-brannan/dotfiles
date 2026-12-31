@@ -6,6 +6,7 @@ DISABLE_COMPFIX="true"
 # Cache completions aggressively.
 # stat's mtime flags aren't portable (BSD/macOS vs GNU/Linux), so branch on OS
 # to get the zcompdump's day-of-year either way.
+fpath=(${HOMEBREW_PREFIX:-/nonexistent}/share/zsh/site-functions(N) $fpath)
 autoload -Uz compinit
 if [[ "$OSTYPE" == darwin* ]]; then
     _zcompdump_day=$(stat -f '%Sm' -t '%j' ~/.zcompdump 2>/dev/null)
