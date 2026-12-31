@@ -55,7 +55,8 @@ fi
 
 # --- Lowest priority first: the last line wins. ---
 path_prepend /Library/Frameworks/Python.framework/Versions/3.15/bin # python.org installer
-path_prepend "$HOME/.npm-global/bin"
+# Not path_prepend: npm creates the directory on the first global install.
+[ -d "$HOME/.nvm" ] || { path_remove "$HOME/.npm-global/bin"; PATH="$HOME/.npm-global/bin${PATH:+:$PATH}"; }
 path_prepend "$HOME/.elan/bin" # Lean's toolchain manager
 path_prepend "$HOME/bin"
 path_prepend "$HOME/.local/bin"

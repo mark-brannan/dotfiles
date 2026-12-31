@@ -47,6 +47,14 @@ if have zsh; then
   eq "$(clean zsh -lc 'PATH=/guard:$PATH zsh -c "print \${PATH%%:*}"')" /guard "nested zsh -c keeps PATH"
 fi
 
+# ~/.npm-global/bin: listed before npm has made it, and never where nvm is in use
+N="$W/npm home"; mkdir -p "$N"; cp "$ROOT/.profile" "$N/"
+# shellcheck disable=SC2016  # expanded by the shell under test
+npm_path() { env -i HOME="$N" PATH="$BASE" sh -c '. "$HOME/.profile"; echo ":$PATH:"' 2>&1; }
+case "$(npm_path)" in *":$N/.npm-global/bin:"*) ok ;; *) bad "no nvm: npm-global/bin is on PATH before it exists" ;; esac
+mkdir -p "$N/.nvm" "$N/.npm-global/bin"
+case "$(npm_path)" in *":$N/.npm-global/bin:"*) bad "nvm: npm-global/bin stays off PATH" ;; *) ok ;; esac
+
 if have bash && have zsh; then
   parity() { HOME="$H" PARITY_PATH="$BASE" sh "$HERE/shell-parity"; }
   out=$(parity 2>&1); eq "$? $out" "0 " "shell-parity: silent when the shells agree"
