@@ -48,7 +48,10 @@ if [ -d "$HOME/.nvm" ]; then
     # Heal a shell spawned from one that set it before this guard existed.
     unset NPM_CONFIG_PREFIX
     export NVM_DIR="$HOME/.nvm"
-    [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+    # In a function, so that nvm.sh does not read the shell's own arguments.
+    load_nvm() { [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; }
+    load_nvm
+    unset -f load_nvm
 else
     export NPM_CONFIG_PREFIX="$HOME/.npm-global"
 fi
