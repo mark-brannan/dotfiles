@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Write one project-dashboard page and commit that file alone, in the state repo.
+
+  dashboard-commit <dashboard>
+
+For a job that ends after the last Claude session it ran has stopped: the page
+is written when no Stop is left to commit it, and state-push pushes only what
+is committed. Other sessions' staged and uncommitted files stay as they are;
+nothing is pushed, pulled or checked out. Silent when the page did not change.
+Exit 0 committed or nothing to commit, 1 not (said on stderr), 2 usage.
+"""
+import os
+import subprocess
+import sys
+
+LOCK_SECS = 30  # state-push holds the lock while it pushes
+
+
+def fail(why):
+    print(f"dashboard-commit: {why}", file=sys.stderr)
+    return 1
+
+
+def git(root, *args):
+    # Its own session: a job's timeout kills the job's process group, and a git
+    # killed mid-commit leaves an index.lock that stops every later commit.
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, start_new_session=True)
+
+
+def commit(state, root, path, name):
+    with state.push_lock(LOCK_SECS, repo=root) as held:
+        if not held:
+            return fail(f"the push lock is held; {path} is not committed")
+        if git(root, "symbolic-ref", "-q", "HEAD").returncode:
+            return fail(f"{root} is on no branch (a rebase stopped?); {path} is not committed")
+        changed = git(root, "status", "--porcelain", "--", path)
+        if changed.returncode == 0 and not changed.stdout:
+            return 0
+        # add first: a page new to the repo cannot be named to commit otherwise.
+        for args in (("add", "--", path), ("commit", "-q", "-m", f"State: {name} page", "--", path)):
+            p = git(root, *args)
+            if p.returncode:
+                return fail(f"git {args[0]} failed, {path} is not committed: {(p.stderr or p.stdout).strip()}")
+    return 0
+
+
+def main(argv):
+    if len(argv) != 1:
+        print("usage: dashboard-commit <dashboard>", file=sys.stderr)
+        return 2
+    # Its stdout is the page's path, kept out of the job's output.
+    made = subprocess.run([os.path.expanduser("~/.claude/bin/project-dashboard"), argv[0]],
+                          stdout=subprocess.PIPE, text=True)
+    page = made.stdout.strip()
+    if made.returncode or not page:
+        return 1 if made.returncode else 0
+    sys.path.insert(0, os.path.expanduser("~/.claude/lib"))
+    import state  # here: a dashboard that wrote no page needs none
+
+    root = state.state_repo()
+    if not root:
+        return fail("no state repo on this machine")
+    return commit(state, root, os.path.relpath(os.path.realpath(page), os.path.realpath(root)), argv[0])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
