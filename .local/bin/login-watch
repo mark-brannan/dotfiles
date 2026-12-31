@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Tell the user on Discord about a login or a way in that this machine has
+not seen before, for ~/.config/jobs.
+
+  login-watch         read what is new, send it, remember it
+  login-watch --list  print what is remembered as known
+
+A login is known by its method, account, key and address. A way in is an
+authorized key, an account with a shell, an admin, or a file that sets SSH,
+sudo or start-up jobs. The first run learns what is there and prints it.
+
+Reads only what the account can: no root. State is in ~/.local/state/login-watch/.
+Exits 10 when a message could not be sent; it is kept and sent next time.
+"""
+import base64
+import datetime
+import grp
+import hashlib
+import ipaddress
+import json
+import os
+import pwd
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+WEBHOOK_KEY = "SYMPHONY_DISCORD_ALARMING_WEBHOOK"
+WEBHOOK_PREFIX = "https://discord.com/api/webhooks/"
+FIRST_LOOK = 7 * 86400
+OVERLAP = 60  # a log line can land after the run that covers its second
+DISCORD_MAX = 1900
+SSHD_RE = re.compile(r"^Accepted (\S+) for (\S+) from (\S+) port \d+(?: ssh2)?(?:: \S+ (SHA256:\S+))?")
+TAILSCALE_RE = re.compile(r'handling new SSH connection from .+ \(([^()\s]+)\) to ssh-user "([^"]+)"')
+MANAGED_CRON_RE = re.compile(r'^\S+ \S+ \S+ \S+ \S+ "\$HOME/\.local/bin/cron-jobs" run [\w.-]+$')
+KEY_RE = re.compile(r"(?:^|\s)(?:ssh|ecdsa|sk)-\S+\s+(AAAA[A-Za-z0-9+/=]+)\s*(.*)$")
+MAC = sys.platform == "darwin"
+
+
+# --- logins
+
+def place(address):
+    """The address, with the parts that change by themselves dropped: an IPv6
+    host half rotates daily, so only its network counts."""
+    ip = ipaddress.ip_address(address.split("%")[0])
+    if ip.version == 4:
+        return str(ip)
+    if ip.is_link_local:
+        return "this local network (IPv6)"
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+
+
+def parse_login(message):
+    """{method, user, key, place} for a successful login, else None."""
+    m = SSHD_RE.match(message)
+    if m:
+        method, user, address, key = m.groups()
+    else:
+        m = TAILSCALE_RE.search(message)
+        if not m:
+            return None
+        address, user = m.groups()
+        method, key = "tailscale", None
+    try:
+        where = place(address)
+    except ValueError:
+        where = address
+    return {"method": method, "user": user, "key": key or "", "place": where}
+
+
+def log_command(since):
+    if MAC:
+        start = datetime.datetime.fromtimestamp(since).strftime("%Y-%m-%d %H:%M:%S")
+        return ["/usr/bin/log", "show", "--start", start, "--info", "--style", "ndjson", "--predicate",
+                '(process == "sshd-session" OR process == "sshd") AND eventMessage BEGINSWITH "Accepted"']
+    return ["journalctl", "--since", f"@{int(since)}", "--quiet", "--no-pager", "-o", "json",
+            "--output-fields=MESSAGE", "_COMM=sshd-session", "+", "_COMM=sshd", "+", "_COMM=tailscaled"]
+
+
+def parse_log(text):
+    """[(epoch seconds, login)] from either log's JSON lines."""
+    out = []
+    for line in text.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get("eventMessage") or entry.get("MESSAGE")
+        login = parse_login(message) if isinstance(message, str) else None
+        if not login:
+            continue
+        if "timestamp" in entry:
+            at = datetime.datetime.strptime(entry["timestamp"], "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
+        else:
+            at = int(entry["__REALTIME_TIMESTAMP"]) / 1e6
+        out.append((at, login))
+    return out
+
+
+def read_logins(since):
+    p = subprocess.run(log_command(since), capture_output=True, text=True, timeout=90)
+    if p.returncode != 0:
+        raise OSError(f"cannot read the login log: {p.stderr.strip()[:200]}")
+    return parse_log(p.stdout)
+
+
+def login_id(login):
+    return " ".join((login["method"], login["user"], login["key"] or "-", login["place"]))
+
+
+def describe_login(at, login, known):
+    when = datetime.datetime.fromtimestamp(at).strftime("%b %-d %H:%M")
+    how = {"publickey": "with an SSH key", "tailscale": "over Tailscale"}.get(login["method"], "with a password")
+    text = f"New login as {login['user']} from {login['place']}, {how}, {when}"
+    if login["key"]:
+        seen = any(login["key"] in k.split() for k in known)
+        text += f" ({'known key, new address' if seen else 'key not seen before'}: {login['key'][:19]})"
+    return text
+
+
+# --- ways in
+
+def digest(path):
+    """A file's fingerprint; one only root can read is known by size and time."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except PermissionError:
+        st = path.stat()
+        return f"{st.st_size} {st.st_mtime_ns}"
+
+
+def files(*paths, skip=lambda p: False):
+    out = {}
+    for path in paths:
+        for f in sorted(path.iterdir()) if path.is_dir() else [path]:
+            if f.is_file() and not f.is_symlink() and not skip(f):
+                out[str(f)] = digest(f)
+    return out
+
+
+def authorized_keys(home):
+    out = {}
+    path = home / ".ssh" / "authorized_keys"
+    if not path.exists():
+        return out
+    for line in path.read_text().splitlines():
+        m = None if line.lstrip().startswith("#") else KEY_RE.search(line)
+        if m:
+            raw = hashlib.sha256(base64.b64decode(m.group(1))).digest()
+            fp = "SHA256:" + base64.b64encode(raw).decode().rstrip("=")
+            # The whole line is what counts: options before the key change what it may do.
+            out[f"{fp[:19]} {m.group(2)}".strip()] = hashlib.sha256(line.strip().encode()).hexdigest()
+    return out
+
+
+def crontab_lines(_home):
+    p = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=20)
+    if p.returncode != 0 and "no crontab" not in p.stderr.lower():
+        raise OSError(f"cannot read the crontab: {p.stderr.strip()[:200]}")
+    own = [line.strip() for line in p.stdout.splitlines()]
+    own = [line for line in own if line and not line.startswith("#") and not MANAGED_CRON_RE.match(line)]
+    # The line itself may hold a secret, so only its fingerprint is kept and sent.
+    return {f"line {hashlib.sha256(line.encode()).hexdigest()[:8]}": "1" for line in own}
+
+
+def startup_files(home):
+    if MAC:
+        return files(Path("/Library/LaunchDaemons"), Path("/Library/LaunchAgents"), home / "Library/LaunchAgents")
+    # snapd rewrites its own units on every refresh.
+    return files(Path("/etc/crontab"), Path("/etc/cron.d"), Path("/etc/systemd/system"),
+                 home / ".config/systemd/user", skip=lambda p: p.name.startswith(("snap.", "snap-")))
+
+
+def accounts(_home):
+    out = {}
+    for user in pwd.getpwall():
+        if not user.pw_name.startswith("_") and Path(user.pw_shell).name not in ("nologin", "false", "sync", ""):
+            out[f"account {user.pw_name}"] = str(user.pw_uid)
+    for name in ("sudo", "admin", "wheel", "docker"):
+        try:
+            members = grp.getgrnam(name).gr_mem
+        except KeyError:
+            continue
+        out.update({f"{user} in group {name}": "1" for user in members})
+    return out
+
+
+WAYS_IN = {
+    "key that may log in": authorized_keys,
+    "SSH setting": lambda _home: files(Path("/etc/ssh/sshd_config"), Path("/etc/ssh/sshd_config.d")),
+    "sudo rule": lambda _home: files(Path("/etc/sudoers"), Path("/etc/sudoers.d")),
+    "scheduled job (crontab)": crontab_lines,
+    "start-up job": startup_files,
+    "account or admin": accounts,
+}
+
+
+def compare(kind, old, new):
+    lines = [f"New {kind}: {item}" for item in sorted(new.keys() - old.keys())]
+    lines += [f"Changed {kind}: {item}" for item in sorted(new.keys() & old.keys()) if new[item] != old[item]]
+    return lines + [f"Removed {kind}: {item}" for item in sorted(old.keys() - new.keys())]
+
+
+# --- sending
+
+def webhook(home):
+    path = home / ".config" / "secrets" / f"{WEBHOOK_KEY}.env"
+    for line in path.read_text().splitlines():
+        key, sep, value = line.strip().removeprefix("export ").partition("=")
+        # Discord's older host name still turns up in stored webhooks.
+        value = value.strip().strip("'\"").replace("https://discordapp.com/", "https://discord.com/", 1)
+        if sep and key.strip() == WEBHOOK_KEY and value.startswith(WEBHOOK_PREFIX):
+            return value
+    raise OSError(f"no Discord webhook in {path.name}")
+
+
+def send(home, lines):
+    text = "\n".join([f"⚠️ **{socket.gethostname().split('.')[0]}**"] + [f"• {line}" for line in lines])
+    if len(text) > DISCORD_MAX:
+        text = text[:DISCORD_MAX] + "\n… the rest is in ~/.local/state/jobs/login-watch.log"
+    body = json.dumps({"content": text, "allowed_mentions": {"parse": []}}).encode()
+    req = urllib.request.Request(webhook(home), data=body, headers={
+        "Content-Type": "application/json", "User-Agent": "login-watch"})
+    try:
+        urllib.request.urlopen(req, timeout=15).close()
+    except Exception as e:  # noqa: BLE001 -- the message can carry the URL, so it is dropped
+        raise OSError(f"Discord did not take it ({getattr(e, 'code', type(e).__name__)})") from None
+
+
+# --- the run
+
+def save(path, state):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+
+
+def main(argv, logins=read_logins, ways_in=None, post=send, now=time.time):
+    home = Path(os.environ["HOME"])
+    path = home / ".local" / "state" / "login-watch" / "state.json"
+    first = not path.exists()
+    state = {"since": now() - FIRST_LOOK, "logins": {}, "ways_in": {}, "unsent": []}
+    if not first:
+        state = json.loads(path.read_text())
+    if argv == ["--list"]:
+        for line in sorted(state["logins"]) + [f"{k}: {i}" for k, v in state["ways_in"].items() for i in sorted(v)]:
+            print(line)
+        return 0
+
+    news, problems, started = [], [], now()
+    try:
+        for at, login in logins(state["since"]):
+            if login_id(login) not in state["logins"]:
+                news.append(describe_login(at, login, state["logins"]))
+                state["logins"][login_id(login)] = int(at)
+        state["since"] = started - OVERLAP
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        problems.append(str(e))
+    for kind, read in (WAYS_IN if ways_in is None else ways_in).items():
+        try:
+            found = read(home)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            problems.append(f"{kind}: {e}")
+            continue
+        if kind in state["ways_in"]:
+            news += compare(kind, state["ways_in"][kind], found)
+        elif not first:
+            news.append(f"Now watching each {kind}: {len(found)} there")
+        state["ways_in"][kind] = found
+
+    if first:
+        print("First run, learned as known:", *news, sep="\n")
+        news = []
+    print(*news, sep="\n", end="\n" if news else "")
+    state["unsent"] += news
+    save(path, state)  # before sending: a crash repeats a message, never loses one
+    if state["unsent"]:
+        try:
+            post(home, state["unsent"])
+            state["unsent"] = []
+            save(path, state)
+        except OSError as e:
+            print(f"login-watch: {len(state['unsent'])} alert(s) not sent: {e}")
+            return 10
+    for problem in problems:
+        print(f"login-watch: {problem}")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
