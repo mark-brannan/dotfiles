@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Tell the user on Discord about a login or a way in that this machine has
-not seen before, for ~/.config/jobs.
+"""Note a login or a way in that this machine has not seen before, for
+~/.config/jobs. It writes to this machine only and messages nobody.
 
-  login-watch         read what is new, send it, remember it
+  login-watch         read what is new, print it, remember it
   login-watch --list  print what is remembered as known
 
 A login is known by its method, account, key and address. A way in is an
 authorized key, an account with a shell, an admin, or a file that sets SSH,
 sudo or start-up jobs. The first run learns what is there and prints it.
 
-Reads only what the account can: no root. State is in ~/.local/state/login-watch/.
-Exits 10 when a message could not be sent; it is kept and sent next time.
+Reads only what the account can: no root. What it knows is in
+~/.local/state/login-watch/state.json; what was new, with when, in alerts.log there.
 """
 import base64
 import datetime
@@ -21,18 +21,13 @@ import json
 import os
 import pwd
 import re
-import socket
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
-WEBHOOK_KEY = "SYMPHONY_DISCORD_ALARMING_WEBHOOK"
-WEBHOOK_PREFIX = "https://discord.com/api/webhooks/"
 FIRST_LOOK = 7 * 86400
 OVERLAP = 60  # a log line can land after the run that covers its second
-DISCORD_MAX = 1900
 SSHD_RE = re.compile(r"^Accepted (\S+) for (\S+) from (\S+) port \d+(?: ssh2)?(?:: \S+ (SHA256:\S+))?")
 TAILSCALE_RE = re.compile(r'handling new SSH connection from .+ \(([^()\s]+)\) to ssh-user "([^"]+)"')
 MANAGED_CRON_RE = re.compile(r'^\S+ \S+ \S+ \S+ \S+ "\$HOME/\.local/bin/cron-jobs" run [\w.-]+$')
@@ -162,7 +157,7 @@ def crontab_lines(_home):
         raise OSError(f"cannot read the crontab: {p.stderr.strip()[:200]}")
     own = [line.strip() for line in p.stdout.splitlines()]
     own = [line for line in own if line and not line.startswith("#") and not MANAGED_CRON_RE.match(line)]
-    # The line itself may hold a secret, so only its fingerprint is kept and sent.
+    # The line itself may hold a secret, so only its fingerprint is kept.
     return {f"line {hashlib.sha256(line.encode()).hexdigest()[:8]}": "1" for line in own}
 
 
@@ -204,32 +199,6 @@ def compare(kind, old, new):
     return lines + [f"Removed {kind}: {item}" for item in sorted(old.keys() - new.keys())]
 
 
-# --- sending
-
-def webhook(home):
-    path = home / ".config" / "secrets" / f"{WEBHOOK_KEY}.env"
-    for line in path.read_text().splitlines():
-        key, sep, value = line.strip().removeprefix("export ").partition("=")
-        # Discord's older host name still turns up in stored webhooks.
-        value = value.strip().strip("'\"").replace("https://discordapp.com/", "https://discord.com/", 1)
-        if sep and key.strip() == WEBHOOK_KEY and value.startswith(WEBHOOK_PREFIX):
-            return value
-    raise OSError(f"no Discord webhook in {path.name}")
-
-
-def send(home, lines):
-    text = "\n".join([f"⚠️ **{socket.gethostname().split('.')[0]}**"] + [f"• {line}" for line in lines])
-    if len(text) > DISCORD_MAX:
-        text = text[:DISCORD_MAX] + "\n… the rest is in ~/.local/state/jobs/login-watch.log"
-    body = json.dumps({"content": text, "allowed_mentions": {"parse": []}}).encode()
-    req = urllib.request.Request(webhook(home), data=body, headers={
-        "Content-Type": "application/json", "User-Agent": "login-watch"})
-    try:
-        urllib.request.urlopen(req, timeout=15).close()
-    except Exception as e:  # noqa: BLE001 -- the message can carry the URL, so it is dropped
-        raise OSError(f"Discord did not take it ({getattr(e, 'code', type(e).__name__)})") from None
-
-
 # --- the run
 
 def save(path, state):
@@ -239,11 +208,11 @@ def save(path, state):
     os.replace(tmp, path)
 
 
-def main(argv, logins=read_logins, ways_in=None, post=send, now=time.time):
+def main(argv, logins=read_logins, ways_in=None, now=time.time):
     home = Path(os.environ["HOME"])
     path = home / ".local" / "state" / "login-watch" / "state.json"
     first = not path.exists()
-    state = {"since": now() - FIRST_LOOK, "logins": {}, "ways_in": {}, "unsent": []}
+    state = {"since": now() - FIRST_LOOK, "logins": {}, "ways_in": {}}
     if not first:
         state = json.loads(path.read_text())
     if argv == ["--list"]:
@@ -275,17 +244,13 @@ def main(argv, logins=read_logins, ways_in=None, post=send, now=time.time):
     if first:
         print("First run, learned as known:", *news, sep="\n")
         news = []
-    print(*news, sep="\n", end="\n" if news else "")
-    state["unsent"] += news
-    save(path, state)  # before sending: a crash repeats a message, never loses one
-    if state["unsent"]:
-        try:
-            post(home, state["unsent"])
-            state["unsent"] = []
-            save(path, state)
-        except OSError as e:
-            print(f"login-watch: {len(state['unsent'])} alert(s) not sent: {e}")
-            return 10
+    if news:
+        print(*news, sep="\n")
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        stamp = datetime.datetime.fromtimestamp(started).strftime("%Y-%m-%d %H:%M")
+        with open(path.with_name("alerts.log"), "a") as f:  # before saving: a crash repeats a line, never loses one
+            f.writelines(f"{stamp}  {line}\n" for line in news)
+    save(path, state)
     for problem in problems:
         print(f"login-watch: {problem}")
     return 1 if problems else 0

@@ -130,11 +130,6 @@ class CredentialHealth(unittest.TestCase):
         self.secret("gh", f"GITHUB_PERSONAL_ACCESS_TOKEN={FAKE}\n")
         self.assertEqual(self.run_job()[2], {"gh": ["fail", "cannot run sops"]})
 
-    def test_a_webhook_on_discords_older_host_is_probed(self):
-        self.secret("hook", "SYMPHONY_DISCORD_ALARMING_WEBHOOK=https://discordapp.com/api/webhooks/1/x\n")
-        self.assertEqual(self.run_job(404)[2], {"hook": ["fail", "HTTP 404"]})
-        self.assertEqual(self.asked, [("https://discord.com/api/webhooks/1/x", None)])
-
     def test_unknown_and_on_demand_secrets_are_listed_not_probed(self):
         self.secret("printer", f"SOME_API_KEY={FAKE}\n")
         self.secret("hook", "SYMPHONY_DISCORD_ALARMING_WEBHOOK=https://evil.example/x\n")

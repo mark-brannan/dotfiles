@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Tests for login-watch. Run: python3 .local/bin/login-watch.test.py
 #
-# What matters: a login or a way in that is new is sent once; a known one never
-# is; an alert that could not be sent is kept; a source that cannot be read
+# What matters: a login or a way in that is new is noted once; a known one never
+# is; it opens no network connection; a source that cannot be read
 # fails the job and is not taken for "everything was removed".
 import importlib.machinery
 import importlib.util
@@ -24,7 +24,7 @@ OTHER_KEY = KEY.replace("abc/DEF+123", "zzz")
 PASSWORD = "Accepted password for ann from 192.0.2.7 port 50017 ssh2"
 MAC_PASSWORD = "Accepted keyboard-interactive/pam for ann from fe80::1%en0 port 50017 ssh2"
 TAILSCALE = 'ssh-session(s-1): handling new SSH connection from tagged-devices (100.64.0.9) to ssh-user "ann"'
-PUBKEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaXebU2Qjf1jUJEdkwu1stuuILLQ2q/nnopykYxb3zT"
+PUBKEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"  # made up: bytes 0 to 31
 
 
 class Parse(unittest.TestCase):
@@ -61,52 +61,48 @@ class Run(unittest.TestCase):
         old = os.environ["HOME"]
         os.environ["HOME"] = tmp.name
         self.addCleanup(os.environ.__setitem__, "HOME", old)
-        self.sent, self.keys = [], {"k1": "a"}
+        self.keys = {"k1": "a"}
 
-    def run_once(self, *messages, post=None, logins=None, ways_in=None):
+    def run_once(self, *messages, logins=None, ways_in=None):
         def read(_since):
             return [(1000.0, lw.parse_login(m)) for m in messages]
         out = io.StringIO()
         with redirect_stdout(out):
-            rc = lw.main([], logins=logins or read, ways_in=ways_in or {"key": lambda _h: dict(self.keys)},
-                         post=post or (lambda _h, lines: self.sent.extend(lines)))
+            rc = lw.main([], logins=logins or read, ways_in=ways_in or {"key": lambda _h: dict(self.keys)})
         self.out = out.getvalue()
         return rc
 
-    def test_first_run_learns_and_sends_nothing(self):
+    @property
+    def noted(self):
+        log = self.home / ".local/state/login-watch/alerts.log"
+        return [line.split("  ", 1)[1] for line in log.read_text().splitlines()] if log.exists() else []
+
+    def test_first_run_learns_and_notes_nothing(self):
         self.assertEqual(self.run_once(KEY), 0)
-        self.assertEqual(self.sent, [])
+        self.assertEqual(self.noted, [])
         self.assertIn("New login as ann", self.out)
 
-    def test_known_login_is_silent_and_new_one_is_sent_once(self):
+    def test_known_login_is_silent_and_new_one_is_noted_once(self):
         self.run_once(KEY)
         self.run_once(KEY)
-        self.assertEqual(self.sent, [])
+        self.assertEqual(self.noted, [])
         self.run_once(KEY, OTHER_KEY, OTHER_KEY)
         self.run_once(OTHER_KEY)
-        self.assertEqual(len(self.sent), 1)
-        self.assertIn("key not seen before", self.sent[0])
+        self.assertEqual(len(self.noted), 1)
+        self.assertIn("key not seen before", self.noted[0])
 
     def test_known_key_from_a_new_address_says_so(self):
         self.run_once(KEY)
         self.run_once(KEY.replace("192.0.2.7", "192.0.2.8"))
-        self.assertIn("known key, new address", self.sent[0])
+        self.assertIn("known key, new address", self.noted[0])
 
     def test_ways_in_added_changed_and_removed(self):
         self.run_once()
         for keys, want in (({"k1": "a", "k2": "b"}, "New key: k2"), ({"k1": "x", "k2": "b"}, "Changed key: k1"),
                            ({"k1": "x"}, "Removed key: k2")):
-            self.keys, self.sent = keys, []
+            self.keys = keys
             self.run_once()
-            self.assertEqual(self.sent, [want])
-
-    def test_an_unsent_alert_is_kept(self):
-        def down(_home, _lines):
-            raise OSError("Discord did not take it (503)")
-        self.run_once()
-        self.assertEqual(self.run_once(PASSWORD, post=down), 10)
-        self.assertEqual(self.run_once(), 0)
-        self.assertEqual(len(self.sent), 1)
+            self.assertEqual(self.noted[-1], want)
 
     def test_an_unreadable_source_fails_and_forgets_nothing(self):
         def broken(_arg):
@@ -114,22 +110,13 @@ class Run(unittest.TestCase):
         self.run_once()
         self.assertEqual(self.run_once(logins=broken, ways_in={"key": broken}), 1)
         self.assertEqual(self.run_once(), 0)
-        self.assertEqual(self.sent, [])
+        self.assertEqual(self.noted, [])
 
 
-class Webhook(unittest.TestCase):
-    def test_which_addresses_are_used(self):
-        for stored, want in (("https://discord.com/api/webhooks/1/x", "https://discord.com/api/webhooks/1/x"),
-                             ("https://discordapp.com/api/webhooks/1/x", "https://discord.com/api/webhooks/1/x"),
-                             ("https://discord.com.example.org/api/webhooks/1/x", None)):
-            with tempfile.TemporaryDirectory() as d:
-                f = Path(d) / ".config" / "secrets" / f"{lw.WEBHOOK_KEY}.env"
-                f.parent.mkdir(parents=True)
-                f.write_text(f"# note\n{lw.WEBHOOK_KEY}='{stored}'\n")
-                if want:
-                    self.assertEqual(lw.webhook(Path(d)), want)
-                else:
-                    self.assertRaises(OSError, lw.webhook, Path(d))
+class Quiet(unittest.TestCase):
+    def test_it_has_no_way_to_message_anyone(self):
+        for word in ("urllib", "socket", "requests", "http", "webhook", "curl", "sendmail"):
+            self.assertNotIn(word, SCRIPT.read_text())
 
 
 class WaysIn(unittest.TestCase):
@@ -139,7 +126,7 @@ class WaysIn(unittest.TestCase):
             f.parent.mkdir()
             f.write_text(f"# note\n{PUBKEY} ann@laptop\n")
             plain = lw.authorized_keys(Path(d))
-            self.assertEqual(list(plain), ["SHA256:GYIRrCvAvkA3 ann@laptop"])
+            self.assertEqual(list(plain), ["SHA256:ZkAslGjFiUHd ann@laptop"])
             f.write_text(f'command="x" {PUBKEY} ann@laptop\n')
             self.assertNotEqual(plain, lw.authorized_keys(Path(d)))
 
