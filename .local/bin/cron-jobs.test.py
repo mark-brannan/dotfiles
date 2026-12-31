@@ -10,6 +10,7 @@
 import fcntl
 import json
 import os
+import re
 import subprocess
 import tempfile
 import sys
@@ -308,6 +309,32 @@ class RealList(Base):
                 stub.write_text(f"#!/bin/sh\nexit {code}\n")
                 stub.chmod(0o755)
                 self.assertEqual(self.jobs("run", "state-push").returncode, want)
+
+    def paced_run(self, paced, dashboard="exit 0", timeout=None):
+        text = self.LIST.read_text()
+        if timeout:
+            text, n = re.subn(r"(?m)^(paced-run-complexity\s+)\S+", rf"\g<1>{timeout}", text)
+            self.assertEqual(n, 1)
+        self.write_list(text)
+        bin_ = self.home / ".claude" / "bin"
+        bin_.mkdir(parents=True, exist_ok=True)
+        for name, body in (("paced-run", paced), ("project-dashboard", f'echo "$*" >> "$HOME/page"; {dashboard}')):
+            (bin_ / name).write_text(f"#!/bin/sh\n{body}\n")
+            (bin_ / name).chmod(0o755)
+        return self.jobs("run", "paced-run-complexity").returncode
+
+    def test_the_page_is_written_after_every_paced_run_which_keeps_its_exit(self):
+        for code, page in ((0, 0), (1, 0), (10, 0), (0, 1), (10, 1)):
+            with self.subTest(code=code, page=page):
+                (self.home / "page").unlink(missing_ok=True)
+                self.assertEqual(self.paced_run(f"exit {code}", f"exit {page}"), code)
+                self.assertEqual((self.home / "page").read_text(), "complexity\n")
+
+    def test_a_timed_out_paced_run_still_ends_itself_and_gets_its_page(self):
+        paced = """trap 'sleep 1; touch "$HOME/ended"; exit 10' TERM; sleep 30 & wait"""
+        self.assertEqual(self.paced_run(paced, timeout="1s"), 124)
+        self.assertTrue((self.home / "ended").exists(), "the run was killed before it could record its end")
+        self.assertEqual((self.home / "page").read_text(), "complexity\n")
 
 
 class Status(Base):
