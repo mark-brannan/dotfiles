@@ -62,8 +62,8 @@ C="$W/claude home"; mkdir -p "$C/bin" "$C/.claude" "$C/.config/secrets"
 printf '#!/bin/sh\necho "${CLAUDE_CODE_OAUTH_TOKEN:-none} ${GITHUB_PERSONAL_ACCESS_TOKEN:-none} $*"\n' > "$C/bin/claude"; chmod +x "$C/bin/claude"
 echo 'export CLAUDE_CODE_OAUTH_TOKEN=long' > "$C/.config/secrets/claude-token.env"
 echo 'GITHUB_PERSONAL_ACCESS_TOKEN=gh' > "$C/.config/secrets/github-token.env"
-wrapped() { # shell, rc file
-  env -i HOME="$C" PATH="$C/bin:$BASE" "$1" -c "$(sed -n '/^claude() {/,/^}/p' "$ROOT/$2")
+wrapped() { # shell, rc file, [VAR=value], [OSTYPE]
+  env -i HOME="$C" PATH="$C/bin:$BASE" ${3:+"$3"} "$1" -c "OSTYPE=${4:-linux-gnu}; $(sed -n '/^claude() {/,/^}/p' "$ROOT/$2")
 claude a 'b c'; echo \"\${CLAUDE_CODE_OAUTH_TOKEN:-clean}\"" 2>&1; }
 for pair in bash:.bashrc zsh:.zshrc; do
   s=${pair%%:*}; have "$s" || continue
@@ -73,6 +73,12 @@ for pair in bash:.bashrc zsh:.zshrc; do
   eq "$(wrapped "$s" "${pair#*:}")" "$(printf 'long gh a b c\nclean')" "$s: a file with no Claude login, the token loads"
   echo '{"claudeAiOauth":{}}' > "$C/.claude/.credentials.json"
   eq "$(wrapped "$s" "${pair#*:}")" "$(printf 'none gh a b c\nclean')" "$s: a saved login wins"
+  rm -f "$C/.claude/.credentials.json"  # a Mac: the login is in the Keychain
+  printf '#!/bin/sh\nexit 0\n' > "$C/bin/security"; chmod +x "$C/bin/security"
+  eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'none gh a b c\nclean')" "$s: a Keychain login wins"
+  eq "$(wrapped "$s" "${pair#*:}" SSH_CONNECTION=x darwin24)" "$(printf 'long gh a b c\nclean')" "$s: over SSH the Keychain is locked, the token loads"
+  printf '#!/bin/sh\nexit 44\n' > "$C/bin/security"
+  eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'long gh a b c\nclean')" "$s: no Keychain login, the token loads"
 done
 
 if have bash && have zsh; then
