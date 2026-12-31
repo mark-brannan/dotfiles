@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / "login-watch"
 loader = importlib.machinery.SourceFileLoader("login_watch", str(SCRIPT))
@@ -119,7 +120,24 @@ class Quiet(unittest.TestCase):
             self.assertNotIn(word, SCRIPT.read_text())
 
 
+class HiddenJournal(unittest.TestCase):
+    def test_a_journal_it_may_not_see_is_a_failure(self):
+        hint = "Hint: You are currently not seeing messages from other users and the system."
+        done = lw.subprocess.CompletedProcess([], 0, "", hint)
+        with mock.patch.object(lw.subprocess, "run", return_value=done):
+            self.assertRaises(OSError, lw.read_logins, 0)
+
+
 class WaysIn(unittest.TestCase):
+    def test_a_job_switched_on_by_a_link_is_seen(self):
+        with tempfile.TemporaryDirectory() as d:
+            wants = Path(d) / "multi-user.target.wants"
+            wants.mkdir()
+            (wants / "x.service").symlink_to("/opt/x.service")
+            (wants / "snap.y.service").symlink_to("/opt/y")
+            found = lw.files(Path(d), skip=lambda p: p.name.startswith("snap."))
+            self.assertEqual(found, {str(wants / "x.service"): "-> /opt/x.service"})
+
     def test_authorized_keys(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / ".ssh" / "authorized_keys"

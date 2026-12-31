@@ -71,7 +71,7 @@ def log_command(since):
         start = datetime.datetime.fromtimestamp(since).strftime("%Y-%m-%d %H:%M:%S")
         return ["/usr/bin/log", "show", "--start", start, "--info", "--style", "ndjson", "--predicate",
                 '(process == "sshd-session" OR process == "sshd") AND eventMessage BEGINSWITH "Accepted"']
-    return ["journalctl", "--since", f"@{int(since)}", "--quiet", "--no-pager", "-o", "json",
+    return ["journalctl", "--since", f"@{int(since)}", "--no-pager", "-o", "json",
             "--output-fields=MESSAGE", "_COMM=sshd-session", "+", "_COMM=sshd", "+", "_COMM=tailscaled"]
 
 
@@ -99,6 +99,8 @@ def read_logins(since):
     p = subprocess.run(log_command(since), capture_output=True, text=True, timeout=90)
     if p.returncode != 0:
         raise OSError(f"cannot read the login log: {p.stderr.strip()[:200]}")
+    if "not seeing messages" in p.stderr:  # journalctl exits 0 with only this hint when it hides the system's log
+        raise OSError("cannot read the login log: this account may not see the system journal")
     return parse_log(p.stdout)
 
 
@@ -130,8 +132,12 @@ def digest(path):
 def files(*paths, skip=lambda p: False):
     out = {}
     for path in paths:
-        for f in sorted(path.iterdir()) if path.is_dir() else [path]:
-            if f.is_file() and not f.is_symlink() and not skip(f):
+        for f in sorted(path.rglob("*")) if path.is_dir() else [path]:
+            if skip(f):
+                continue
+            if f.is_symlink():  # how systemd switches a job on; its target is what counts
+                out[str(f)] = f"-> {os.readlink(f)}"
+            elif f.is_file():
                 out[str(f)] = digest(f)
     return out
 
