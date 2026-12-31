@@ -87,3 +87,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261231t091600z
 - Settings live in `.github/coveragerc`, not at the root, which is `$HOME`. ([#656](https://github.com/mark-brannan/dotfiles/pull/656))
+
+### 20261231t224730z
+- paced-run-complexity: a failed page after a clean run leaves the job at exit 0, as the card brief asks, over the review's no-message-without-a-reader point Undo: page=$?; [ "$rc" -ne 0 ] && exit $rc; exit $page ([#657](https://github.com/mark-brannan/dotfiles/pull/657#discussion_r5113267454)) ([#657](https://github.com/mark-brannan/dotfiles/pull/657))
