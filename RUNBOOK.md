@@ -341,9 +341,9 @@ yadm add ~/secrets/$NAME.sops.env && yadm commit -m "secrets: add $NAME" && yadm
 **Exception — a secret you do not want in every process.** The startup loop
 exports into every shell and everything it spawns. `claude-token.env` is
 excluded from that loop by name and sourced only inside the `claude` wrapper
-function (see `.zshrc`). A new secret needing the same treatment gets its
-basename added to the `case` in both `.zshrc` and `.bashrc` and its own
-wrapper; the script does not do this for you.
+function (see `.zshrc`), and only where `~/.claude` holds no saved login. A new
+secret needing the same treatment gets its basename added to the `case` in both
+`.zshrc` and `.bashrc` and its own wrapper; the script does not do this for you.
 
 **Exception — a secret no shell should carry**, like a signing key. Put it in
 `~/secrets/on-demand/` and have the script that uses it run `sops -d` itself;
