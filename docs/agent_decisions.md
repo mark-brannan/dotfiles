@@ -84,3 +84,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261231t091556z
 - `tool-tests` and `githooks-tests` now set up Python 3.12 (the runner's system version) to install `coverage`. ([#656](https://github.com/mark-brannan/dotfiles/pull/656))
+
+### 20261231t091600z
+- Settings live in `.github/coveragerc`, not at the root, which is `$HOME`. ([#656](https://github.com/mark-brannan/dotfiles/pull/656))
