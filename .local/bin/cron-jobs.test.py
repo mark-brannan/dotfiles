@@ -59,7 +59,9 @@ class Base(unittest.TestCase):
             p.chmod(0o755)
         (self.home / ".config").mkdir()
         self.write_list(LIST)
-        self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin"}
+        # COVERAGE_* goes through, or CI's report misses the script.
+        cov = {k: v for k, v in os.environ.items() if k.startswith("COVERAGE_")}
+        self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin", **cov}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -68,7 +70,7 @@ class Base(unittest.TestCase):
         (self.home / ".config" / "jobs").write_text(text)
 
     def jobs(self, *args, **env):
-        return subprocess.run(["python3", str(SCRIPT), *args], capture_output=True, text=True,
+        return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True,
                               env={**self.env, **env}, timeout=60)
 
     def crontab(self):
