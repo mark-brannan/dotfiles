@@ -336,6 +336,13 @@ class RealList(Base):
         self.assertTrue((self.home / "ended").exists(), "the run was killed before it could record its end")
         self.assertEqual((self.home / "page").read_text(), "complexity\n")
 
+    def test_the_page_path_is_not_listed_as_a_thing_that_needs_a_hand(self):
+        dashboard = 'echo "/x/README.md"; echo "page trouble" >&2'
+        self.assertEqual(self.paced_run("exit 10", dashboard), 10)
+        log = (self.home / ".local/state/jobs/paced-run-complexity.log").read_text()
+        self.assertNotIn("/x/README.md", log)
+        self.assertIn("page trouble\n", log)
+
 
 class Status(Base):
     def test_status_flags_missing_block_failures_and_host_skips(self):
