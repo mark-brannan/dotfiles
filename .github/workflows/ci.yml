@@ -87,10 +87,20 @@ jobs:
   # own mktemp -d, so they run in parallel via xargs -P.
   tool-tests:
     runs-on: ubuntu-latest
+    env:
+      COVERAGE_ROOT: ${{ github.workspace }}
+      COVERAGE_RCFILE: ${{ github.workspace }}/.github/coveragerc
+      COVERAGE_FILE: ${{ github.workspace }}/.coverage
+      # coverage's own .pth starts it in every python the shell suites launch.
+      COVERAGE_PROCESS_START: ${{ github.workspace }}/.github/coveragerc
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q coverage==7.18.1
       - run: sudo apt-get update -q && sudo apt-get install -y -q jq zsh
       - name: Run every test suite in parallel
         run: |
@@ -102,6 +112,13 @@ jobs:
                 if bash "$t"; then echo "ok"; else echo "::error::$t failed"; exit 1; fi
                 echo "::endgroup::"
               ' _ {}
+      - if: github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-data-tool-tests
+          path: .coverage.*
+          include-hidden-files: true
+          retention-days: 1
 
   # The git hooks under .githooks/: the dispatcher every repo reaches through
   # the global core.hooksPath, and the shared checks a repo opts into. Stdlib
@@ -109,14 +126,31 @@ jobs:
   githooks-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      COVERAGE_ROOT: ${{ github.workspace }}
+      COVERAGE_RCFILE: ${{ github.workspace }}/.github/coveragerc
+      COVERAGE_FILE: ${{ github.workspace }}/.coverage
+      # coverage's own .pth starts it in every python the suites launch.
+      COVERAGE_PROCESS_START: ${{ github.workspace }}/.github/coveragerc
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q coverage==7.18.1
       - name: Run the hook suites
         run: |
           set -euo pipefail
           for t in .githooks/tests/test_*.py; do python3 "$t" -q; done
+      - if: github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-data-githooks-tests
+          path: .coverage.*
+          include-hidden-files: true
+          retention-days: 1
 
   # The prose guard, through mark-brannan/.github's reusable workflow like
   # every other consumer repo now that the engine lives in mark-brannan/claude
@@ -141,6 +175,48 @@ jobs:
     permissions:
       pull-requests: read
     uses: mark-brannan/.github/.github/workflows/pr-title.yml@main
+
+  # One Cobertura report from the two suites' raw data; no test runs here.
+  coverage-xml:
+    needs: [tool-tests, githooks-tests]
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      COVERAGE_ROOT: ${{ github.workspace }}
+      COVERAGE_RCFILE: ${{ github.workspace }}/.github/coveragerc
+      COVERAGE_FILE: ${{ github.workspace }}/.coverage
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q coverage==7.18.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+      - run: python3 -m coverage combine -q && python3 -m coverage xml -q -o coverage.xml
+      # On main too: main's report at a PR's merge base is what the total's delta is measured against.
+      - if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage
+          path: coverage.xml
+          retention-days: 90
+
+  # Of the lines a pull request changes, the share the tests hit; the total's
+  # move against main's report at the merge base. A measurement, not a gate, so
+  # it stays out of ci-gate's needs.
+  coverage:
+    needs: coverage-xml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    uses: mark-brannan/.github/.github/workflows/coverage.yml@main
 
   # The single required status check, shared across repositories: the
   # `gate` job of mark-brannan/.github's reusable ci-gate workflow, which
