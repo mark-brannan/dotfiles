@@ -78,3 +78,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261230t105821z
 - elan PATH entry not mirrored to .zshenv Undo: add the same guarded block to .zshenv ([#650](https://github.com/mark-brannan/dotfiles/pull/650))
+
+### 20261231t091553z
+- Two test jobs, so each uploads raw data and a small `coverage-xml` job merges it; no test runs twice. ([#656](https://github.com/mark-brannan/dotfiles/pull/656))
