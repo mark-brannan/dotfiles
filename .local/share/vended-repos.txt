@@ -16,4 +16,3 @@ signalk-noaa-space-weather
 space-weather
 wire-wright
 xylarium
-crankenstein
