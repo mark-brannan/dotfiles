@@ -236,15 +236,6 @@ Lines above the number name what one shell finds and the other does not. An
 installer that added its own line to `.zprofile`: put the directory in `~/.profile`
 instead, then `yadm checkout -- ~/.zprofile`, and run the command again.
 
-Differences that stay:
-
-| | Mac | Linux, WSL |
-|---|---|---|
-| Login shell (`echo $SHELL`) | zsh: `$x` is one word; a wildcard with no match is an error | bash: `$x` splits; an unmatched wildcard is passed as typed |
-| `sed -i`, `date -d`, `stat -c` | BSD tools: other flags | GNU |
-| `timeout` | `gtimeout` is the one always there | `timeout` |
-| Plain `ssh host cmd` | full PATH, from `.zshenv` | the system PATH only |
-
 ## Prune old local branches
 
 ```bash
