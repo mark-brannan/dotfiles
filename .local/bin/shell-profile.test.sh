@@ -74,9 +74,11 @@ for pair in bash:.bashrc zsh:.zshrc; do
   echo '{"claudeAiOauth":{}}' > "$C/.claude/.credentials.json"
   eq "$(wrapped "$s" "${pair#*:}")" "$(printf 'none gh a b c\nclean')" "$s: a saved login wins"
   rm -f "$C/.claude/.credentials.json"  # a Mac: the login is in the Keychain
-  printf '#!/bin/sh\nexit 0\n' > "$C/bin/security"; chmod +x "$C/bin/security"
+  printf '#!/bin/sh\necho "{\\"claudeAiOauth\\":{}}"\n' > "$C/bin/security"; chmod +x "$C/bin/security"
   eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'none gh a b c\nclean')" "$s: a Keychain login wins"
   eq "$(wrapped "$s" "${pair#*:}" SSH_CONNECTION=x darwin24)" "$(printf 'long gh a b c\nclean')" "$s: over SSH the Keychain is locked, the token loads"
+  printf '#!/bin/sh\necho "{\\"mcpOAuth\\":{}}"\n' > "$C/bin/security"
+  eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'long gh a b c\nclean')" "$s: a Keychain item with no Claude login, the token loads"
   printf '#!/bin/sh\nexit 44\n' > "$C/bin/security"
   eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'long gh a b c\nclean')" "$s: no Keychain login, the token loads"
 done
