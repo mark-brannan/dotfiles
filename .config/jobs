@@ -28,6 +28,8 @@ prt-requests       5m  host=NucBoxK12  35 */2 * * *   ~/.claude/bin/prt requests
 prt-sweep          3m  host=NucBoxK12  8 */3 * * *    cd ~/claude && ~/.claude/bin/prt-sweep
 # nit-sweep: fixes the review nits that merged pull requests left, in every repo, and opens the pull requests; it never merges one. The read is 169 s, 222 REST calls and 91 GraphQL points on the Mac mini; an agent took 101 s over 40 nits, measured 2026-12-28. 90m is the read, about 15 repos at 2.5 minutes (a guess, with clone and push), and one agent that runs to its own 30-minute cap. A repo cut off mid-agent loses that spend and waits for the next run. Cost capped in claude's config.json. One host, since two would open two sets.
 nit-sweep          90m  host=NucBoxK12  10 5 * * 0   ~/.claude/bin/nit-sweep
+# backlog-label: asks Sonnet what each new backlog item is about, for the dashboard's Breakdown view; calls nothing when every item has a label. 62 items took 2 calls, 39 s and $0.08, measured 2027-01-01; 12m lets two calls run to their own 5-minute caps. Exit 3 is an item the model missed, which the next run asks about again, not a failure. Cost capped in claude's config.json. One host, since two would pay for the same items.
+backlog-label      12m  host=NucBoxK12  20 7 * * *   ~/.claude/bin/backlog label || [ $? -eq 3 ]
 # input-telemetry-export: desk input at ActivityWatch's 5 s grain to the collector; resends the last five minutes, so a missed run costs nothing. Exits 0 where no ActivityWatch answers.
 input-telemetry-export  2m             */5 * * * *    ~/.claude/bin/input-telemetry-export --quiet
 # clone-ff: one GraphQL query a minute (~2 s), a fetch only for a clone whose origin moved.
