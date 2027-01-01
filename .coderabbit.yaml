@@ -2,6 +2,9 @@
 # (github.com/apps/coderabbitai -> Install -> select mark-brannan/dotfiles);
 # this file only tunes its behavior once that's done.
 
+# Adds to the shared config in mark-brannan/coderabbit instead of replacing it.
+inheritance: true
+
 language: en-US
 early_access: false
 
