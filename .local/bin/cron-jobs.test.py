@@ -10,6 +10,7 @@
 import fcntl
 import json
 import os
+import re
 import subprocess
 import tempfile
 import sys
@@ -58,7 +59,9 @@ class Base(unittest.TestCase):
             p.chmod(0o755)
         (self.home / ".config").mkdir()
         self.write_list(LIST)
-        self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin"}
+        # COVERAGE_* goes through, or CI's report misses the script.
+        cov = {k: v for k, v in os.environ.items() if k.startswith("COVERAGE_")}
+        self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin", **cov}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -67,7 +70,7 @@ class Base(unittest.TestCase):
         (self.home / ".config" / "jobs").write_text(text)
 
     def jobs(self, *args, **env):
-        return subprocess.run(["python3", str(SCRIPT), *args], capture_output=True, text=True,
+        return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True,
                               env={**self.env, **env}, timeout=60)
 
     def crontab(self):
@@ -308,6 +311,49 @@ class RealList(Base):
                 stub.write_text(f"#!/bin/sh\nexit {code}\n")
                 stub.chmod(0o755)
                 self.assertEqual(self.jobs("run", "state-push").returncode, want)
+
+    def paced_run(self, paced, dashboard="exit 0", timeout=None):
+        text = self.LIST.read_text()
+        if timeout:
+            text, n = re.subn(r"(?m)^(paced-run-complexity\s+)\S+", rf"\g<1>{timeout}", text)
+            self.assertEqual(n, 1)
+        self.write_list(text)
+        bin_ = self.home / ".claude" / "bin"
+        bin_.mkdir(parents=True, exist_ok=True)
+        for name, body in (("paced-run", paced), ("project-dashboard", f'echo "$*" >> "$HOME/page"; {dashboard}')):
+            (bin_ / name).write_text(f"#!/bin/sh\n{body}\n")
+            (bin_ / name).chmod(0o755)
+        # The job's own script, for real, over a stand-in for ~/.claude/lib that knows no state repo.
+        for path in (".local/bin", ".claude/lib"):
+            (self.home / path).mkdir(parents=True, exist_ok=True)
+        commit = self.home / ".local/bin/dashboard-commit"
+        if not commit.exists():
+            commit.symlink_to(SCRIPT.parent / "dashboard-commit")
+        (self.home / ".claude/lib/state.py").write_text("def state_repo():\n    return None\n")
+        return self.jobs("run", "paced-run-complexity").returncode
+
+    def test_the_page_is_written_after_every_paced_run_which_keeps_its_exit(self):
+        for code, page in ((0, 0), (1, 0), (10, 0), (0, 1), (10, 1)):
+            with self.subTest(code=code, page=page):
+                (self.home / "page").unlink(missing_ok=True)
+                self.assertEqual(self.paced_run(f"exit {code}", f"exit {page}"), code)
+                self.assertEqual((self.home / "page").read_text(), "complexity\n")
+
+    def test_a_timed_out_paced_run_still_ends_itself_and_gets_its_page(self):
+        paced = """trap 'sleep 1; touch "$HOME/ended"; exit 10' TERM; sleep 30 & wait"""
+        self.assertEqual(self.paced_run(paced, timeout="1s"), 124)
+        self.assertTrue((self.home / "ended").exists(), "the run was killed before it could record its end")
+        self.assertEqual((self.home / "page").read_text(), "complexity\n")
+
+    def test_a_failed_commit_keeps_the_runs_exit_and_does_not_list_the_page_path(self):
+        dashboard = 'echo "/x/README.md"; echo "page trouble" >&2'
+        for code in (0, 10):
+            with self.subTest(code=code):
+                self.assertEqual(self.paced_run(f"exit {code}", dashboard), code)
+        log = (self.home / ".local/state/jobs/paced-run-complexity.log").read_text()
+        self.assertNotIn("/x/README.md", log)
+        self.assertIn("page trouble\n", log)
+        self.assertIn("dashboard-commit: no state repo", log)
 
 
 class Status(Base):
