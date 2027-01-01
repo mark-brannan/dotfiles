@@ -1,6 +1,7 @@
 #!/bin/sh
 # Tests for .profile, .zprofile, .zshenv and shell-parity: the same environment
 # in every shell, nothing printed, no repeats in PATH, ~/.claude/bin first.
+# And for the claude wrapper in .bashrc and .zshrc: which token it loads.
 # Run: sh .local/bin/shell-profile.test.sh   (~1 s, no network, an invented HOME)
 # A shell this machine lacks is skipped by name; CI has all of them.
 set -u
@@ -54,6 +55,33 @@ npm_path() { env -i HOME="$N" PATH="$BASE" sh -c '. "$HOME/.profile"; echo ":$PA
 case "$(npm_path)" in *":$N/.npm-global/bin:"*) ok ;; *) bad "no nvm: npm-global/bin is on PATH before it exists" ;; esac
 mkdir -p "$N/.nvm" "$N/.npm-global/bin"
 case "$(npm_path)" in *":$N/.npm-global/bin:"*) bad "nvm: npm-global/bin stays off PATH" ;; *) ok ;; esac
+
+# the claude wrapper: a saved login wins over the long-lived token
+C="$W/claude home"; mkdir -p "$C/bin" "$C/.claude" "$C/.config/secrets"
+# shellcheck disable=SC2016  # expanded by the fake claude
+printf '#!/bin/sh\necho "${CLAUDE_CODE_OAUTH_TOKEN:-none} ${GITHUB_PERSONAL_ACCESS_TOKEN:-none} $*"\n' > "$C/bin/claude"; chmod +x "$C/bin/claude"
+echo 'export CLAUDE_CODE_OAUTH_TOKEN=long' > "$C/.config/secrets/claude-token.env"
+echo 'GITHUB_PERSONAL_ACCESS_TOKEN=gh' > "$C/.config/secrets/github-token.env"
+wrapped() { # shell, rc file, [VAR=value], [OSTYPE]
+  env -i HOME="$C" PATH="$C/bin:$BASE" ${3:+"$3"} "$1" -c "OSTYPE=${4:-linux-gnu}; $(sed -n '/^claude() {/,/^}/p' "$ROOT/$2")
+claude a 'b c'; echo \"\${CLAUDE_CODE_OAUTH_TOKEN:-clean}\"" 2>&1; }
+for pair in bash:.bashrc zsh:.zshrc; do
+  s=${pair%%:*}; have "$s" || continue
+  rm -f "$C/.claude/.credentials.json"
+  eq "$(wrapped "$s" "${pair#*:}")" "$(printf 'long gh a b c\nclean')" "$s: no login, the token loads"
+  echo '{"mcpOAuth":{}}' > "$C/.claude/.credentials.json"
+  eq "$(wrapped "$s" "${pair#*:}")" "$(printf 'long gh a b c\nclean')" "$s: a file with no Claude login, the token loads"
+  echo '{"claudeAiOauth":{}}' > "$C/.claude/.credentials.json"
+  eq "$(wrapped "$s" "${pair#*:}")" "$(printf 'none gh a b c\nclean')" "$s: a saved login wins"
+  rm -f "$C/.claude/.credentials.json"  # a Mac: the login is in the Keychain
+  printf '#!/bin/sh\necho "{\\"claudeAiOauth\\":{}}"\n' > "$C/bin/security"; chmod +x "$C/bin/security"
+  eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'none gh a b c\nclean')" "$s: a Keychain login wins"
+  eq "$(wrapped "$s" "${pair#*:}" SSH_CONNECTION=x darwin24)" "$(printf 'long gh a b c\nclean')" "$s: over SSH the Keychain is locked, the token loads"
+  printf '#!/bin/sh\necho "{\\"mcpOAuth\\":{}}"\n' > "$C/bin/security"
+  eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'long gh a b c\nclean')" "$s: a Keychain item with no Claude login, the token loads"
+  printf '#!/bin/sh\nexit 44\n' > "$C/bin/security"
+  eq "$(wrapped "$s" "${pair#*:}" "" darwin24)" "$(printf 'long gh a b c\nclean')" "$s: no Keychain login, the token loads"
+done
 
 if have bash && have zsh; then
   parity() { HOME="$H" PARITY_PATH="$BASE" sh "$HERE/shell-parity"; }

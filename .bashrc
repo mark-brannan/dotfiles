@@ -197,7 +197,14 @@ claude() {
     _tok="$HOME/.config/secrets/claude-token.env"
     _gh_tok="$HOME/.config/secrets/github-token.env"
     (
-        [ -r "$_tok" ] && . "$_tok"
+        # The long-lived token overrides a saved login, and Remote Control refuses
+        # it: load it only where no login is saved. A Mac keeps its login in the
+        # Keychain, which is locked over SSH, so there the token still loads.
+        grep -qs claudeAiOauth "$HOME/.claude/.credentials.json" ||
+          { [[ "$OSTYPE" == darwin* && -z "${SSH_CONNECTION:-}" ]] &&
+            security find-generic-password -s 'Claude Code-credentials' -w 2>/dev/null |
+            grep -q claudeAiOauth; } ||
+          { [ -r "$_tok" ] && . "$_tok"; }
         # github-token.env follows dotfiles-add-secret.sh's plain KEY=value
         # convention (no `export`), so export it here for the MCP server
         # subprocess to inherit it.
