@@ -56,6 +56,10 @@ Its runbook is [RUNBOOK.md there](https://github.com/mark-brannan/claude/blob/ma
   largest process before the VM thrashes, as one did for seven hours on
   2026-11-17. WSL2: `swap=16GB` under `[wsl2]` in `C:\Users\<user>\.wslconfig`,
   untracked. `.local/bin/mem-sample` records memory every minute.
+* **An intruder.** `.local/bin/login-watch` notes one line, on the machine only, for each
+  login, authorized key, admin, `sudo` rule or start-up job the machine has not
+  seen before. It cannot see a thief using a known key from a known machine, and
+  one with root can switch it off.
 * **Machine-specific values are guarded or substituted, never hardcoded.** Use
   `$HOME`, `command -v foo`, `[ -d ... ]`, or `[[ "$OSTYPE" == darwin* ]]`. A file
   imported wholesale from another machine will spew errors on every other one.
