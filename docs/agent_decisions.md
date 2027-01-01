@@ -93,3 +93,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20270101t114727z
 - backlog-label runs at 07:20 daily, on one host, with a 12-minute limit Undo: edit the line in .config/jobs ([#661](https://github.com/mark-brannan/dotfiles/pull/661))
+
+### 20270101t143756z
+- CodeRabbit config: added only inheritance: true; left the keys that repeat the shared config in place ([#662](https://github.com/mark-brannan/dotfiles/pull/662))
